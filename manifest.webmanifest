@@ -1,0 +1,14 @@
+{
+  "name": "Powers Assets Prospect Desk",
+  "short_name": "PA Prospect Desk",
+  "description": "Private, offline-first prospecting CRM for Powers Assets.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#10243a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {"src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}

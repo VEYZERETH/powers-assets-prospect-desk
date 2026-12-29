@@ -1,0 +1,330 @@
+(() => {
+  'use strict';
+  const STORAGE_KEY = 'powersAssetsProspectDesk.v1';
+  const STATUS = [
+    'New','Researching','Ready to Contact','Connection Request Sent','Connected','Message Sent','Replied',
+    'Meeting Booked','Requirement Confirmed','Terms Agreed','Sourcing','Introduction Made','Closed Won','Closed Lost','Not a Fit'
+  ];
+  let prospects = [];
+  let currentView = 'dashboard';
+  let activeLeadId = null;
+  let activeContactIndex = 0;
+  let toastTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const safeUrl = (url) => {
+    const value = String(url || '').trim();
+    return /^(https?:\/\/|mailto:|tel:)/i.test(value) ? value : '';
+  };
+  const nowISO = () => new Date().toISOString();
+  const todayISO = () => new Date().toISOString().slice(0,10);
+  const dateLabel = (value) => {
+    if (!value) return 'Not scheduled';
+    const d = new Date(`${value}T12:00:00`);
+    return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+  };
+  const initials = (name) => String(name || 'PA').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase() || 'PA';
+  const activeStatuses = new Set(['Closed Won','Closed Lost','Not a Fit']);
+  const isDue = (lead) => !!lead.nextFollowUp && lead.nextFollowUp <= todayISO() && !activeStatuses.has(lead.status);
+  const getContact = (lead, index=0) => (lead.contacts && lead.contacts[index]) || {name:'Company contact',role:'Ask for the correct decision-maker',email:lead.email||'',phone:lead.phone||'',linkedin:lead.linkedin||'',message:lead.message||''};
+  const getMessage = (lead, contact) => contact?.message || lead.message || `Hello,\n\nI represent Powers Assets, a business development and real estate sourcing initiative. I would appreciate the opportunity to understand whether ${lead.company} has any current or anticipated property requirements and whether external sourcing introductions are considered.\n\nKind regards,\nDon Powers\nPowers Assets\nAssets • Markets • Growth`;
+  const emailUrl = (lead, contact) => {
+    if (!contact?.email) return '';
+    const subject = contact.messageSubject || `${lead.company} — property sourcing enquiry`;
+    const body = getMessage(lead, contact);
+    return `mailto:${contact.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+  const statusClass = (status) => {
+    if (['Ready to Contact','Requirement Confirmed','Terms Agreed','Closed Won'].includes(status)) return 'status-ready';
+    if (['Researching','New'].includes(status)) return 'status-research';
+    return 'status-progress';
+  };
+  const priorityClass = (priority) => priority === 'High' ? 'priority-high' : '';
+  const save = () => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({version:1, updatedAt:nowISO(), prospects}));
+      updateNavCounts();
+    } catch (error) {
+      console.error(error);
+      toast('Could not save. Export a backup and check device storage.');
+    }
+  };
+  const load = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        prospects = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.prospects) ? parsed.prospects : []);
+      } else {
+        prospects = JSON.parse(JSON.stringify(INITIAL_PROSPECTS || []));
+        save();
+      }
+    } catch (error) {
+      console.error(error);
+      prospects = JSON.parse(JSON.stringify(INITIAL_PROSPECTS || []));
+      toast('Saved data could not be read. Starter records loaded; import your latest backup if you have one.');
+    }
+    prospects.forEach(lead => {
+      lead.contacts = Array.isArray(lead.contacts) ? lead.contacts : [];
+      lead.activities = Array.isArray(lead.activities) ? lead.activities : [];
+      lead.status = lead.status || 'New';
+      lead.priority = lead.priority || 'Medium';
+    });
+    updateNavCounts();
+  };
+  function toast(message) {
+    const el = $('toast');
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+  function updateNavCounts() {
+    $('navLeadCount').textContent = prospects.length;
+    $('navDueCount').textContent = prospects.filter(isDue).length;
+  }
+  function showView(view) {
+    currentView = view;
+    document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === `view-${view}`));
+    document.querySelectorAll('[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === view));
+    render();
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function render() {
+    renderDashboard();
+    renderPipeline();
+    renderFollowups();
+  }
+  function sortedProspects(list) {
+    const order = {High:0,Medium:1,Low:2};
+    return [...list].sort((a,b) => (order[a.priority]??1)-(order[b.priority]??1) || String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')) || a.company.localeCompare(b.company));
+  }
+  function renderDashboard() {
+    const active = prospects.filter(p => !activeStatuses.has(p.status));
+    $('statTotal').textContent = prospects.length;
+    $('statReady').textContent = prospects.filter(p => p.status === 'Ready to Contact').length;
+    $('statDue').textContent = prospects.filter(isDue).length;
+    $('statConfirmed').textContent = prospects.filter(p => ['Requirement Confirmed','Terms Agreed','Sourcing','Introduction Made','Closed Won'].includes(p.status)).length;
+    $('priorityList').innerHTML = sortedProspects(active).slice(0,5).map(p => `
+      <div class="compact-item" data-open="${esc(p.id)}"><div class="company-mark">${esc(initials(p.company))}</div><div class="compact-copy"><strong>${esc(p.company)}</strong><small>${esc(p.country)} · ${esc(p.sector)}</small></div><span class="priority-label">${esc(p.priority)}</span></div>`).join('') || '<div class="empty-state">Add your first prospect to begin.</div>';
+    const due = sortedProspects(prospects.filter(isDue)).slice(0,5);
+    const unscheduled = sortedProspects(active.filter(p => !p.nextFollowUp && ['Ready to Contact','Message Sent','Replied','Connected'].includes(p.status))).slice(0,3);
+    const tasks = due.length ? due : unscheduled;
+    $('dashboardTasks').innerHTML = tasks.map(p => `<div class="task-item" data-open="${esc(p.id)}"><span class="task-dot ${isDue(p)?'overdue':''}"></span><div class="task-main"><strong>${esc(p.company)}</strong><small>${isDue(p)?'Follow-up due':'No follow-up date — schedule next action'}</small></div><span class="task-date">${dateLabel(p.nextFollowUp)}</span></div>`).join('') || '<div class="empty-state">No follow-ups due. Add dates when you contact prospects.</div>';
+  }
+  function populateStatusFilter() {
+    const select = $('statusFilter');
+    if (select.options.length > 1) return;
+    STATUS.forEach(status => { const opt=document.createElement('option'); opt.value=status; opt.textContent=status; select.appendChild(opt); });
+    const formStatus = $('fStatus');
+    STATUS.forEach(status => { const opt=document.createElement('option'); opt.value=status; opt.textContent=status; formStatus.appendChild(opt); });
+  }
+  function renderPipeline() {
+    const query = ($('searchInput')?.value || '').toLowerCase().trim();
+    const country = $('countryFilter')?.value || '';
+    const status = $('statusFilter')?.value || '';
+    const priority = $('priorityFilter')?.value || '';
+    let list = sortedProspects(prospects).filter(p => {
+      const haystack = [p.company,p.country,p.city,p.sector,p.summary,p.primaryName,p.firstLine,...(p.contacts||[]).flatMap(c=>[c.name,c.role])].join(' ').toLowerCase();
+      return (!query || haystack.includes(query)) && (!country || p.country === country) && (!status || p.status === status) && (!priority || p.priority === priority);
+    });
+    $('resultCount').textContent = `${list.length} prospect${list.length===1?'':'s'}`;
+    $('pipelineList').innerHTML = list.map(p => `
+      <article class="prospect-card" data-open="${esc(p.id)}">
+        <div class="prospect-top"><div class="company-mark">${esc(initials(p.company))}</div><div class="prospect-title"><h3>${esc(p.company)}</h3><p>${esc(p.city || p.country)} · ${esc(p.sector)}</p></div><span class="card-chevron">›</span></div>
+        <div class="prospect-meta"><span class="tag ${statusClass(p.status)}">${esc(p.status)}</span><span class="tag ${priorityClass(p.priority)}">${esc(p.priority)} priority</span><span class="tag">${esc(p.qualification || 'Unqualified')}</span></div>
+        <div class="prospect-signal">${esc(p.summary || p.signal || 'No research summary added yet.')}</div>
+        <div class="prospect-foot"><span>${esc(p.contacts?.[0]?.name || 'Contact not identified')}</span><span>${p.nextFollowUp ? `Next: ${dateLabel(p.nextFollowUp)}` : 'No follow-up date'}</span></div>
+      </article>`).join('') || '<div class="panel empty-state">No prospects match these filters.</div>';
+  }
+  function renderFollowups() {
+    const due = sortedProspects(prospects.filter(isDue));
+    const upcoming = sortedProspects(prospects.filter(p => p.nextFollowUp && p.nextFollowUp > todayISO() && !activeStatuses.has(p.status))).sort((a,b)=>a.nextFollowUp.localeCompare(b.nextFollowUp));
+    const unscheduled = sortedProspects(prospects.filter(p => !p.nextFollowUp && !activeStatuses.has(p.status)));
+    const done = prospects.filter(p => activeStatuses.has(p.status)).length;
+    $('followupSummary').innerHTML = `<div class="summary-chip"><strong>${due.length}</strong><small>Due / overdue</small></div><div class="summary-chip"><strong>${upcoming.length}</strong><small>Upcoming</small></div><div class="summary-chip"><strong>${unscheduled.length}</strong><small>Without a date</small></div><div class="summary-chip"><strong>${done}</strong><small>Closed / disqualified</small></div>`;
+    const sections = [
+      {title:'Due now / overdue',items:due,over:true},
+      {title:'Upcoming',items:upcoming},
+      {title:'Needs a follow-up date',items:unscheduled}
+    ];
+    $('followupList').innerHTML = sections.map(section => `<div class="followup-section"><h3 class="followup-section-title">${section.title} <span>${section.items.length}</span></h3>${section.items.map(p=>`<div class="task-item" data-open="${esc(p.id)}"><span class="task-dot ${section.over?'overdue':''}"></span><div class="task-main"><strong>${esc(p.company)}</strong><small>${esc(p.contacts?.[0]?.name || 'No named contact')} · ${esc(p.status)}</small></div><span class="task-date">${section.over ? `Due ${dateLabel(p.nextFollowUp)}` : dateLabel(p.nextFollowUp)}</span></div>`).join('') || '<div class="empty-state">Nothing here right now.</div>'}</div>`).join('');
+  }
+  function openLead(id, contactIndex=0) {
+    const lead = prospects.find(p=>p.id===id);
+    if (!lead) return;
+    activeLeadId = id;
+    activeContactIndex = Math.max(0,Math.min(contactIndex,(lead.contacts?.length||1)-1));
+    $('detailContent').innerHTML = detailHTML(lead);
+    $('detailDialog').showModal();
+  }
+  function detailHTML(lead) {
+    const contacts = lead.contacts?.length ? lead.contacts : [{name:'Company contact',role:'Use company channel',email:lead.email||'',phone:lead.phone||'',linkedin:lead.linkedin||'',message:lead.message||''}];
+    const contact = getContact(lead,activeContactIndex);
+    const email = emailUrl(lead,contact);
+    const sources = (lead.sources||[]).map(url=>`<a class="muted-link" target="_blank" rel="noopener" href="${esc(safeUrl(url))}">${esc(url)}</a>`).join('<br>');
+    const contactCards = contacts.map((c,i)=>{
+      const e=emailUrl(lead,c); const links=[];
+      if(e) links.push(`<a class="action-btn primary" href="${esc(e)}">✉ Open email draft</a>`);
+      if(c.linkedin) links.push(`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(c.linkedin))}">in LinkedIn profile</a>`);
+      if(c.phone) links.push(`<a class="action-btn" href="tel:${esc(c.phone.replace(/[^+\d]/g,''))}">☎ Call</a>`);
+      if(!e && !c.linkedin && lead.companyLinkedIn) links.push(`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.companyLinkedIn))}">Company LinkedIn</a>`);
+      return `<div class="contact-card"><strong>${esc(c.name || 'Company contact')}</strong><small>${esc(c.role || 'Role not recorded')}</small>${c.email?`<div class="detail-value">${esc(c.email)} <button class="text-btn" data-copy="${esc(c.email)}">Copy</button></div>`:'<div class="detail-value">No direct public email verified</div>'}${c.phone?`<div class="detail-value">${esc(c.phone)}</div>`:''}<div class="contact-links">${links.join('')||'<span class="tag">Use company contact route</span>'}<button class="action-btn" data-contact-index="${i}">View message</button><button class="action-btn" data-edit-contact="${i}">Edit contact</button></div></div>`;
+    }).join('');
+    const history = (lead.activities||[]).slice().reverse().map(a=>`<div class="history-item"><strong>${esc(a.type)}</strong><small>${dateLabel((a.date||'').slice(0,10))}${a.date?` · ${esc(new Date(a.date).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}`:''}</small><p>${esc(a.note||'')}</p></div>`).join('') || '<div class="empty-state">No activity recorded yet.</div>';
+    return `<div class="detail-header"><button class="close-btn detail-close" data-close="detailDialog">×</button><p class="eyebrow">${esc(lead.country)} · ${esc(lead.sector)}</p><h2>${esc(lead.company)}</h2><p>${esc(lead.city||'Location not specified')} · ${esc(lead.qualification||'Qualification not set')}</p></div>
+      <div class="detail-body">
+        <div class="detail-actions"><button class="action-btn primary" data-edit="${esc(lead.id)}">✎ Edit record</button><button class="action-btn" data-log="${esc(lead.id)}">＋ Log interaction</button><button class="action-btn" data-copy="${esc(getMessage(lead,contact))}">▣ Copy message</button>${lead.companyLinkedIn?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.companyLinkedIn))}">Company LinkedIn</a>`:''}${lead.website?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.website))}">Website</a>`:''}${lead.contactPage?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.contactPage))}">Contact page / source</a>`:''}</div>
+        <div class="detail-columns">
+          <div>
+            <section class="detail-card"><h3>Company relevance</h3><p>${esc(lead.summary||lead.signal||'No company relevance recorded.')}</p><span class="detail-label">Demand signal</span><div class="detail-value">${esc(lead.signal||'Not recorded')}</div><span class="detail-label">Signal date</span><div class="detail-value">${dateLabel(lead.signalDate)}</div><span class="detail-label">Potential property assets</span><div class="detail-value">${esc(lead.assets||'Not recorded')}</div><span class="detail-label">Internal qualification</span><div class="detail-value">${esc(lead.qualification||'Not set')}</div></section>
+            <section class="detail-card"><div class="panel-heading"><h3>Contacts and routes</h3><button class="text-btn" data-add-contact="${esc(lead.id)}">＋ Add contact</button></div>${contactCards}</section>
+            <section class="detail-card"><h3>Client property requirement</h3><p>Only treat this as a real brief once the client has confirmed the requirement.</p><span class="detail-label">Requirement status</span><div class="detail-value">${esc(lead.requirement?.status||'Not discussed')}</div><span class="detail-label">Asset type</span><div class="detail-value">${esc(lead.requirement?.assetType||'Not confirmed')}</div><span class="detail-label">Location</span><div class="detail-value">${esc(lead.requirement?.location||'Not confirmed')}</div><span class="detail-label">Purchase / lease</span><div class="detail-value">${esc(lead.requirement?.transaction||'Not specified')}</div><span class="detail-label">Size / budget / required date</span><div class="detail-value">${esc([lead.requirement?.size,lead.requirement?.budget,lead.requirement?.timeline].filter(Boolean).join(' · ')||'Not confirmed')}</div><span class="detail-label">Specifications</span><div class="detail-value">${esc(lead.requirement?.specifications||'Not confirmed')}</div></section>
+            <section class="detail-card"><h3>Research sources</h3><div class="detail-value">${sources||'No sources recorded.'}</div></section>
+          </div>
+          <div>
+            <section class="detail-card"><h3>Pipeline control</h3><div class="inline-form"><label>Status <select class="status-select" id="detailStatus">${STATUS.map(s=>`<option ${lead.status===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label><label>Priority <select id="detailPriority"><option ${lead.priority==='High'?'selected':''}>High</option><option ${lead.priority==='Medium'?'selected':''}>Medium</option><option ${lead.priority==='Low'?'selected':''}>Low</option></select></label></div><div class="inline-form" style="margin-top:12px"><label>Next follow-up <input type="date" id="detailFollowUp" value="${esc(lead.nextFollowUp||'')}"></label><button class="action-btn" id="saveQuickFields">Save</button></div><span class="detail-label">Last contact</span><div class="detail-value">${dateLabel(lead.lastContact)}</div></section>
+            <section class="detail-card"><h3>Selected outreach draft</h3><div class="inline-form" style="margin-bottom:10px"><label>Message for <select id="contactPicker">${contacts.map((c,i)=>`<option value="${i}" ${i===activeContactIndex?'selected':''}>${esc(c.name||`Contact ${i+1}`)}</option>`).join('')}</select></label></div><div class="draft-box">${esc(getMessage(lead,contact))}</div><div class="contact-links" style="margin-top:10px">${email?`<a class="action-btn primary" href="${esc(email)}">✉ Open prepared email</a>`:`<button class="action-btn primary" data-copy="${esc(getMessage(lead,contact))}">▣ Copy for LinkedIn</button>`}<button class="action-btn" data-copy="${esc(getMessage(lead,contact))}">Copy draft</button></div></section>
+            <section class="detail-card"><h3>Activity history</h3>${history}</section>
+            <section class="detail-card"><h3>Internal notes</h3><p>${esc(lead.notes||'No notes yet.')}</p></section>
+          </div>
+        </div>
+      </div>`;
+  }
+  function openLeadForm(id=null) {
+    const lead = id ? prospects.find(p=>p.id===id) : null;
+    $('leadForm').reset(); $('leadId').value = lead?.id || '';
+    $('leadDialogTitle').textContent = lead ? 'Edit prospect' : 'Add prospect';
+    if (lead) {
+      const c = getContact(lead,0);
+      $('fCompany').value=lead.company||''; $('fCountry').value=lead.country||'Nigeria'; $('fCity').value=lead.city||''; $('fSector').value=lead.sector||'';
+      $('fPriority').value=lead.priority||'Medium'; $('fStatus').value=lead.status||'New'; $('fQualification').value=lead.qualification||'Potential opportunity';
+      $('fWebsite').value=lead.website||''; $('fCompanyLinkedIn').value=lead.companyLinkedIn||''; $('fContact').value=c.name||''; $('fRole').value=c.role||''; $('fLinkedIn').value=c.linkedin||'';
+      $('fEmail').value=c.email||''; $('fPhone').value=c.phone||''; $('fContactPage').value=lead.contactPage||''; $('fSignal').value=lead.signal||lead.summary||''; $('fSignalDate').value=lead.signalDate||'';
+      $('fAssets').value=lead.assets||''; $('fFirstLine').value=lead.firstLine||''; $('fMessage').value=getMessage(lead,c); $('fFollowUp').value=lead.nextFollowUp||''; $('fLastContact').value=lead.lastContact||'';
+      $('fSources').value=(lead.sources||[]).join('\n'); $('fNotes').value=lead.notes||'';
+      const req=lead.requirement||{}; $('fReqStatus').value=req.status||'Not discussed'; $('fReqAssetType').value=req.assetType||''; $('fReqLocation').value=req.location||''; $('fReqTransaction').value=req.transaction||'Not specified'; $('fReqSize').value=req.size||''; $('fReqBudget').value=req.budget||''; $('fReqTimeline').value=req.timeline||''; $('fReqSpecs').value=req.specifications||'';
+    } else {
+      $('fStatus').value='New'; $('fCountry').value='Nigeria'; $('fPriority').value='Medium'; $('fQualification').value='Potential opportunity';
+    }
+    $('leadDialog').showModal();
+  }
+  function saveLeadForm(event) {
+    event.preventDefault();
+    const id=$('leadId').value; const index=prospects.findIndex(p=>p.id===id); const current=index>=0?prospects[index]:null;
+    const contact={name:$('fContact').value.trim(),role:$('fRole').value.trim(),linkedin:$('fLinkedIn').value.trim(),email:$('fEmail').value.trim(),emailType:'User-entered — verify before use',phone:$('fPhone').value.trim(),messageSubject:current?.contacts?.[0]?.messageSubject||`${$('fCompany').value.trim()} — property sourcing enquiry`,message:$('fMessage').value.trim()};
+    const record={...(current||{}),id:id||`PA-${$('fCountry').value==='UAE'?'AE':'NG'}-${Date.now().toString().slice(-6)}`,company:$('fCompany').value.trim(),country:$('fCountry').value,city:$('fCity').value.trim(),sector:$('fSector').value.trim(),priority:$('fPriority').value,status:$('fStatus').value,qualification:$('fQualification').value,website:$('fWebsite').value.trim(),companyLinkedIn:$('fCompanyLinkedIn').value.trim(),contactPage:$('fContactPage').value.trim(),signal:$('fSignal').value.trim(),summary:$('fSignal').value.trim(),signalDate:$('fSignalDate').value,assets:$('fAssets').value.trim(),firstLine:$('fFirstLine').value.trim(),nextFollowUp:$('fFollowUp').value,lastContact:$('fLastContact').value,requirement:{status:$('fReqStatus').value,assetType:$('fReqAssetType').value.trim(),location:$('fReqLocation').value.trim(),transaction:$('fReqTransaction').value,size:$('fReqSize').value.trim(),budget:$('fReqBudget').value.trim(),timeline:$('fReqTimeline').value,specifications:$('fReqSpecs').value.trim()},notes:$('fNotes').value.trim(),sources:$('fSources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),contacts:[contact,...(current?.contacts||[]).slice(1)],activities:current?.activities||[],updatedAt:nowISO()};
+    if (!record.contacts[0].name && !record.contacts[0].email && !record.contacts[0].linkedin) record.contacts=[];
+    if (index>=0) prospects[index]=record; else {record.createdAt=nowISO();prospects.unshift(record);}
+    save(); $('leadDialog').close(); render(); toast(current?'Prospect updated.':'Prospect added.');
+    if (activeLeadId===id) openLead(id);
+  }
+  function openContactForm(leadId, index=null) {
+    const lead=prospects.find(p=>p.id===leadId); if(!lead)return;
+    $('contactForm').reset(); $('contactLeadId').value=leadId; $('contactIndex').value=index===null?'':String(index);
+    const contact=index===null?null:getContact(lead,index);
+    $('contactDialogTitle').textContent=contact?'Edit contact':'Add contact';
+    $('cName').value=contact?.name||''; $('cRole').value=contact?.role||''; $('cEmail').value=contact?.email||''; $('cPhone').value=contact?.phone||''; $('cLinkedIn').value=contact?.linkedin||''; $('cSubject').value=contact?.messageSubject||`${lead.company} — property sourcing enquiry`; $('cMessage').value=contact?.message||getMessage(lead,contact);
+    $('contactDialog').showModal();
+  }
+  function saveContactForm(event) {
+    event.preventDefault();
+    const lead=prospects.find(p=>p.id===$('contactLeadId').value); if(!lead)return;
+    const index=$('contactIndex').value; const contact={name:$('cName').value.trim(),role:$('cRole').value.trim(),email:$('cEmail').value.trim(),emailType:'User-entered — verify before use',phone:$('cPhone').value.trim(),linkedin:$('cLinkedIn').value.trim(),messageSubject:$('cSubject').value.trim(),message:$('cMessage').value.trim()};
+    lead.contacts=lead.contacts||[];
+    if(index==='') lead.contacts.push(contact); else lead.contacts[Number(index)]=contact;
+    lead.updatedAt=nowISO(); save(); $('contactDialog').close(); openLead(lead.id,index===''?lead.contacts.length-1:Number(index)); render(); toast(index===''?'Contact added.':'Contact updated.');
+  }
+
+  function openLog(id) {
+    $('logForm').reset(); $('logLeadId').value=id; $('logFollowUp').value=''; $('logDialog').showModal();
+  }
+  function saveLog(event) {
+    event.preventDefault();
+    const lead=prospects.find(p=>p.id===$('logLeadId').value); if(!lead)return;
+    const date=nowISO(); lead.activities=lead.activities||[]; lead.activities.push({date,type:$('logType').value,note:$('logNote').value.trim()});
+    lead.lastContact=todayISO(); if($('logFollowUp').value) lead.nextFollowUp=$('logFollowUp').value;
+    if ($('logType').value==='Connection request sent') lead.status='Connection Request Sent';
+    if ($('logType').value==='Connection accepted') lead.status='Connected';
+    if (['Email sent','LinkedIn message sent','Follow-up sent'].includes($('logType').value)) lead.status='Message Sent';
+    if ($('logType').value==='Reply received') lead.status='Replied';
+    if ($('logType').value==='Meeting booked') lead.status='Meeting Booked';
+    if ($('logType').value==='Requirement confirmed') lead.status='Requirement Confirmed';
+    lead.updatedAt=date; save(); $('logDialog').close(); render(); openLead(lead.id); toast('Interaction recorded.');
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(String(text)); toast('Copied to clipboard.'); }
+    catch { const ta=document.createElement('textarea'); ta.value=String(text); document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');toast('Copied to clipboard.');}catch{toast('Copy failed. Select and copy the text manually.');} ta.remove(); }
+  }
+  function download(name, content, type) {
+    const blob=new Blob([content],{type}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function exportBackup() {
+    const backup={app:'Powers Assets Prospect Desk',version:1,exportedAt:nowISO(),prospects};
+    download(`powers-assets-backup-${todayISO()}.json`,JSON.stringify(backup,null,2),'application/json'); toast('Backup exported. Keep a second copy somewhere safe.');
+  }
+  function csvCell(value) { return `"${String(value??'').replace(/"/g,'""')}"`; }
+  function exportCSV(list=prospects,name=`powers-assets-prospects-${todayISO()}.csv`) {
+    const headers=['ID','Company','Country','City','Sector','Priority','Status','Qualification','Contact','Role','Email','Phone','Person LinkedIn','Company LinkedIn','Website','Signal','Signal Date','Assets','First Line','Message','Next Follow-up','Last Contact','Notes','Sources'];
+    const rows=list.map(p=>{const c=getContact(p,0);return [p.id,p.company,p.country,p.city,p.sector,p.priority,p.status,p.qualification,c.name,c.role,c.email,c.phone,c.linkedin,p.companyLinkedIn,p.website,p.signal,p.signalDate,p.assets,p.firstLine,getMessage(p,c),p.nextFollowUp,p.lastContact,p.notes,(p.sources||[]).join(' | ')];});
+    download(name,[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8'); toast('CSV exported.');
+  }
+  function importBackup(file) {
+    if(!file)return;
+    const reader=new FileReader(); reader.onload=()=>{
+      try{
+        const parsed=JSON.parse(reader.result); const list=Array.isArray(parsed)?parsed:parsed.prospects;
+        if(!Array.isArray(list)) throw new Error('The file does not contain a prospect list.');
+        if(!confirm(`Import ${list.length} prospects? This will replace the current workspace on this device. Export your current backup first if you need it.`)) return;
+        prospects=list.map(p=>({...p,contacts:Array.isArray(p.contacts)?p.contacts:[],activities:Array.isArray(p.activities)?p.activities:[]})); save(); render(); toast(`${prospects.length} prospects imported.`);
+      }catch(err){alert(`Could not import backup: ${err.message}`);} finally {$('importFile').value='';}
+    }; reader.readAsText(file);
+  }
+  function exportFollowups() {
+    const list=prospects.filter(p=>!activeStatuses.has(p.status)).sort((a,b)=>(a.nextFollowUp||'9999').localeCompare(b.nextFollowUp||'9999'));
+    exportCSV(list,`powers-assets-followups-${todayISO()}.csv`);
+  }
+  function handleClick(event) {
+    const viewBtn=event.target.closest('[data-view]'); if(viewBtn){showView(viewBtn.dataset.view);return;}
+    const goto=event.target.closest('[data-goto]');if(goto){showView(goto.dataset.goto);return;}
+    const close=event.target.closest('[data-close]');if(close){$(close.dataset.close).close();return;}
+    const open=event.target.closest('[data-open]');if(open){openLead(open.dataset.open);return;}
+    const edit=event.target.closest('[data-edit]');if(edit){$('detailDialog').close();openLeadForm(edit.dataset.edit);return;}
+    const log=event.target.closest('[data-log]');if(log){openLog(log.dataset.log);return;}
+    const addContact=event.target.closest('[data-add-contact]');if(addContact){openContactForm(addContact.dataset.addContact);return;}
+    const editContact=event.target.closest('[data-edit-contact]');if(editContact){openContactForm(activeLeadId,Number(editContact.dataset.editContact));return;}
+    const copy=event.target.closest('[data-copy]');if(copy){copyText(copy.dataset.copy);return;}
+    const contactIndex=event.target.closest('[data-contact-index]');if(contactIndex){openLead(activeLeadId,Number(contactIndex.dataset.contactIndex));return;}
+  }
+  function handleDetailChange(event) {
+    if(event.target.id==='contactPicker'){openLead(activeLeadId,Number(event.target.value));return;}
+    if(event.target.id==='saveQuickFields'){
+      const lead=prospects.find(p=>p.id===activeLeadId);if(!lead)return;
+      lead.status=$('detailStatus').value;lead.priority=$('detailPriority').value;lead.nextFollowUp=$('detailFollowUp').value;lead.updatedAt=nowISO();save();render();openLead(lead.id);toast('Pipeline details saved.');
+    }
+  }
+  function bind() {
+    document.addEventListener('click',handleClick);
+    $('detailContent').addEventListener('click',handleDetailChange);
+    $('detailContent').addEventListener('change',handleDetailChange);
+    $('addLeadTop').addEventListener('click',()=>openLeadForm());
+    $('addLeadPipeline').addEventListener('click',()=>openLeadForm());
+    $('leadForm').addEventListener('submit',saveLeadForm);
+    $('logForm').addEventListener('submit',saveLog);
+    $('contactForm').addEventListener('submit',saveContactForm);
+    $('exportBtn').addEventListener('click',exportBackup);
+    $('importBtn').addEventListener('click',()=>$('importFile').click());
+    $('importFile').addEventListener('change',e=>importBackup(e.target.files?.[0]));
+    $('csvBtn').addEventListener('click',()=>exportCSV());
+    $('exportFollowups').addEventListener('click',exportFollowups);
+    ['searchInput','countryFilter','statusFilter','priorityFilter'].forEach(id=>$(id).addEventListener(id==='searchInput'?'input':'change',renderPipeline));
+    document.querySelectorAll('[data-close]').forEach(el=>el.addEventListener('click',()=>$(el.dataset.close).close()));
+  }
+  function init() {
+    populateStatusFilter(); load(); bind(); render();
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('Service worker not registered',err));
+    if (location.protocol==='file:') toast('For offline installation, publish this folder to GitHub Pages first.');
+  }
+  init();
+})();

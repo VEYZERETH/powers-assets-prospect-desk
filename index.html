@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10243a">
+  <meta name="description" content="A private, offline-first prospecting CRM for Powers Assets.">
+  <title>Powers Assets | Prospect Desk</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#dashboard" aria-label="Powers Assets Prospect Desk home">
+        <span class="brand-mark">PA</span>
+        <span class="brand-copy"><strong>POWERS ASSETS</strong><small>PROSPECT DESK</small></span>
+      </a>
+      <div class="top-actions">
+        <span class="local-pill"><i></i> Saved on this device</span>
+        <button class="icon-btn" id="exportBtn" title="Export backup" aria-label="Export backup">↓</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="side-nav">
+        <div class="nav-label">WORKSPACE</div>
+        <button class="nav-item active" data-view="dashboard"><span>▦</span> Overview</button>
+        <button class="nav-item" data-view="pipeline"><span>▤</span> Prospect pipeline <b id="navLeadCount">0</b></button>
+        <button class="nav-item" data-view="followups"><span>◷</span> Follow-ups <b id="navDueCount">0</b></button>
+        <button class="nav-item" data-view="playbook"><span>◇</span> Playbook</button>
+        <div class="nav-divider"></div>
+        <div class="nav-label">DATA</div>
+        <button class="nav-item" id="importBtn"><span>↑</span> Import backup</button>
+        <button class="nav-item" id="csvBtn"><span>▦</span> Export CSV</button>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+        <div class="side-note"><strong>Organic prospecting</strong><p>Research first. Contact individually. Record every interaction. Secure the requirement before sourcing assets.</p></div>
+      </aside>
+
+      <main class="main-content">
+        <section id="view-dashboard" class="view active">
+          <div class="page-heading">
+            <div><p class="eyebrow">BUSINESS DEVELOPMENT WORKSPACE</p><h1>Good work starts with good leads.</h1><p class="subheading">Your Nigeria and Dubai demand-side property pipeline.</p></div>
+            <button class="primary-btn" id="addLeadTop">＋ Add prospect</button>
+          </div>
+          <div class="stats-grid">
+            <article class="stat-card"><span class="stat-label">TOTAL PROSPECTS</span><strong id="statTotal">0</strong><small>Companies in your pipeline</small></article>
+            <article class="stat-card"><span class="stat-label">READY TO CONTACT</span><strong id="statReady">0</strong><small>Research is sufficient to approach</small></article>
+            <article class="stat-card"><span class="stat-label">FOLLOW-UPS DUE</span><strong id="statDue">0</strong><small>Tasks due today or overdue</small></article>
+            <article class="stat-card"><span class="stat-label">REQUIREMENTS CONFIRMED</span><strong id="statConfirmed">0</strong><small>Actual property briefs, not replies</small></article>
+          </div>
+          <div class="dashboard-grid">
+            <section class="panel">
+              <div class="panel-heading"><div><h2>Priority prospects</h2><p>Start with the strongest commercial reasons to reach out.</p></div><button class="text-btn" data-goto="pipeline">View pipeline →</button></div>
+              <div id="priorityList" class="compact-list"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-heading"><div><h2>Next actions</h2><p>Keep the follow-through moving.</p></div><button class="text-btn" data-goto="followups">View all →</button></div>
+              <div id="dashboardTasks" class="task-list"></div>
+            </section>
+          </div>
+          <section class="panel workflow-panel">
+            <div class="panel-heading"><div><h2>Our prospecting discipline</h2><p>A lead is not a client until a real requirement and commercial position are established.</p></div></div>
+            <div class="workflow-steps"><div><span>01</span><strong>Find demand</strong><small>Verify the expansion signal.</small></div><div><span>02</span><strong>Find the owner</strong><small>Identify the correct decision-maker.</small></div><div><span>03</span><strong>Make contact</strong><small>Use one tailored message.</small></div><div><span>04</span><strong>Qualify</strong><small>Confirm the property brief.</small></div><div><span>05</span><strong>Secure terms</strong><small>Agree the role and fee in writing.</small></div><div><span>06</span><strong>Source & verify</strong><small>Only then identify suitable assets.</small></div></div>
+          </section>
+        </section>
+
+        <section id="view-pipeline" class="view">
+          <div class="page-heading compact-heading"><div><p class="eyebrow">YOUR RELATIONSHIP DATABASE</p><h1>Prospect pipeline</h1><p class="subheading">Companies, contacts, outreach drafts and property signals in one place.</p></div><button class="primary-btn" id="addLeadPipeline">＋ Add prospect</button></div>
+          <div class="filter-bar">
+            <label class="searchbox"><span>⌕</span><input id="searchInput" type="search" placeholder="Search company, person, sector or location…"></label>
+            <select id="countryFilter" aria-label="Filter by country"><option value="">All markets</option><option value="Nigeria">Nigeria</option><option value="UAE">Dubai / UAE</option></select>
+            <select id="statusFilter" aria-label="Filter by status"><option value="">All statuses</option></select>
+            <select id="priorityFilter" aria-label="Filter by priority"><option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select>
+          </div>
+          <div class="result-line"><span id="resultCount">0 prospects</span><span class="hint">Select a prospect to open its contact and outreach workspace.</span></div>
+          <div id="pipelineList" class="prospect-grid"></div>
+        </section>
+
+        <section id="view-followups" class="view">
+          <div class="page-heading compact-heading"><div><p class="eyebrow">RELATIONSHIP FOLLOW-THROUGH</p><h1>Follow-ups</h1><p class="subheading">Your next contact dates and outstanding actions.</p></div><button class="secondary-btn" id="exportFollowups">Export follow-up list</button></div>
+          <div class="followup-summary" id="followupSummary"></div>
+          <div class="panel"><div id="followupList" class="task-list large-task-list"></div></div>
+        </section>
+
+        <section id="view-playbook" class="view">
+          <div class="page-heading compact-heading"><div><p class="eyebrow">HOW WE OPERATE</p><h1>Prospecting playbook</h1><p class="subheading">A practical process for building Powers Assets relationships without paid tools.</p></div></div>
+          <div class="playbook-grid">
+            <article class="panel"><span class="playbook-number">01</span><h2>Research before outreach</h2><p>Use company websites, public announcements, LinkedIn company pages and credible investor or government databases. Record the source and date. Separate an actual property requirement from an expansion signal.</p></article>
+            <article class="panel"><span class="playbook-number">02</span><h2>Reach the right person</h2><p>Prioritise property, real estate, expansion, facilities, operations, procurement and corporate services leaders. If a profile is not publicly verifiable, contact the official company route and ask for a referral.</p></article>
+            <article class="panel"><span class="playbook-number">03</span><h2>Make every message personal</h2><p>Use one factual opening line about the organisation. Ask whether external property-sourcing introductions are accepted and who owns the process. Do not send the same bulk message to hundreds of people.</p></article>
+            <article class="panel"><span class="playbook-number">04</span><h2>Qualify the requirement</h2><p>Capture location, asset type, purchase or lease, size, budget, specifications, timing, decision-maker and authority to proceed. Never source a property on assumptions alone.</p></article>
+            <article class="panel"><span class="playbook-number">05</span><h2>Secure your commercial position</h2><p>Agree your role, introduction rights, fee or commission, payment trigger, duration and non-circumvention terms in writing before making introductions. Confirm relevant state or UAE licensing requirements.</p></article>
+            <article class="panel"><span class="playbook-number">06</span><h2>Protect your records</h2><p>This first version stores information in this browser on this device. Export a JSON backup regularly and keep a second copy somewhere safe. Importing a backup replaces the current workspace.</p></article>
+          </div>
+          <div class="panel message-guide"><h2>Simple follow-up rhythm</h2><p>First follow-up: 5–7 business days after initial contact. Second and final follow-up: another 7–10 business days later. Stop immediately if the recipient declines or asks not to be contacted.</p><div class="notice"><strong>Important:</strong> This app does not send messages automatically, scrape LinkedIn or bypass LinkedIn's paid messaging limits. It prepares drafts and opens your email app or profile links so you remain in control.</div></div>
+        </section>
+      </main>
+    </div>
+    <nav class="mobile-nav" aria-label="Main navigation"><button class="active" data-view="dashboard">▦<small>Overview</small></button><button data-view="pipeline">▤<small>Pipeline</small></button><button data-view="followups">◷<small>Follow-ups</small></button><button data-view="playbook">◇<small>Playbook</small></button></nav>
+  </div>
+
+  <dialog id="leadDialog" class="app-dialog">
+    <form id="leadForm" method="dialog">
+      <div class="dialog-header"><div><p class="eyebrow">PROSPECT RECORD</p><h2 id="leadDialogTitle">Add prospect</h2></div><button type="button" class="close-btn" data-close="leadDialog">×</button></div>
+      <input type="hidden" id="leadId">
+      <div class="form-grid">
+        <label class="field full"><span>Company name *</span><input id="fCompany" required maxlength="120"></label>
+        <label class="field"><span>Country / market</span><select id="fCountry"><option>Nigeria</option><option>UAE</option><option>Other</option></select></label>
+        <label class="field"><span>City / locations</span><input id="fCity" maxlength="160"></label>
+        <label class="field"><span>Sector</span><input id="fSector" maxlength="100"></label>
+        <label class="field"><span>Priority</span><select id="fPriority"><option>High</option><option selected>Medium</option><option>Low</option></select></label>
+        <label class="field"><span>Pipeline status</span><select id="fStatus"></select></label>
+        <label class="field"><span>Qualification</span><select id="fQualification"><option>Confirmed requirement</option><option>Strong expansion signal</option><option>Potential opportunity</option><option>Requirement status needs confirmation</option><option>Strategic channel / partner</option><option>Not qualified</option></select></label>
+        <label class="field full"><span>Company website</span><input id="fWebsite" type="url" placeholder="https://"></label>
+        <label class="field full"><span>Company LinkedIn page</span><input id="fCompanyLinkedIn" type="url" placeholder="https://"></label>
+        <label class="field"><span>Primary contact name</span><input id="fContact" maxlength="100"></label>
+        <label class="field"><span>Contact's role</span><input id="fRole" maxlength="120"></label>
+        <label class="field full"><span>Person's LinkedIn profile</span><input id="fLinkedIn" type="url" placeholder="https://"></label>
+        <label class="field"><span>Public business email</span><input id="fEmail" type="email"></label>
+        <label class="field"><span>Business phone</span><input id="fPhone" type="tel"></label>
+        <label class="field full"><span>Official contact form / route</span><input id="fContactPage" type="url" placeholder="https://"></label>
+        <label class="field full"><span>Demand signal / company relevance</span><textarea id="fSignal" rows="3"></textarea></label>
+        <label class="field"><span>Signal date</span><input id="fSignalDate" type="date"></label>
+        <label class="field"><span>Potential asset needs</span><input id="fAssets" placeholder="Warehouse, land, office…"></label>
+        <label class="field full"><span>Personalised first line</span><textarea id="fFirstLine" rows="2"></textarea></label>
+        <label class="field full"><span>Outreach message</span><textarea id="fMessage" rows="7"></textarea></label>
+        <div class="section-divider">PROPERTY REQUIREMENT — COMPLETE ONLY AFTER THE CLIENT CONFIRMS A REAL NEED</div>
+        <label class="field"><span>Requirement status</span><select id="fReqStatus"><option>Not discussed</option><option>Exploring</option><option>Confirmed</option><option>Brief received</option><option>On hold</option><option>Fulfilled</option></select></label>
+        <label class="field"><span>Asset type requested</span><input id="fReqAssetType" placeholder="Warehouse, land, hotel…"></label>
+        <label class="field"><span>Required location / area</span><input id="fReqLocation"></label>
+        <label class="field"><span>Purchase or lease</span><select id="fReqTransaction"><option>Not specified</option><option>Purchase</option><option>Lease</option><option>Either</option><option>Joint venture / development</option></select></label>
+        <label class="field"><span>Size / capacity</span><input id="fReqSize" placeholder="e.g. 2,000 m² or 5 hectares"></label>
+        <label class="field"><span>Budget / currency</span><input id="fReqBudget" placeholder="Only if voluntarily disclosed"></label>
+        <label class="field"><span>Required by / target date</span><input id="fReqTimeline" type="date"></label>
+        <label class="field full"><span>Specifications / constraints</span><textarea id="fReqSpecs" rows="3" placeholder="Access, zoning, power, ceiling height, frontage, title requirements…"></textarea></label>
+        <label class="field"><span>Next follow-up</span><input id="fFollowUp" type="date"></label>
+        <label class="field"><span>Last contact date</span><input id="fLastContact" type="date"></label>
+        <label class="field full"><span>Research sources (one URL per line)</span><textarea id="fSources" rows="3"></textarea></label>
+        <label class="field full"><span>Internal notes</span><textarea id="fNotes" rows="3"></textarea></label>
+      </div>
+      <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="leadDialog">Cancel</button><button type="submit" class="primary-btn">Save prospect</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="detailDialog" class="detail-dialog">
+    <div id="detailContent"></div>
+  </dialog>
+
+  <dialog id="contactDialog" class="app-dialog small-dialog">
+    <form id="contactForm" method="dialog"><div class="dialog-header"><div><p class="eyebrow">COMPANY CONTACT</p><h2 id="contactDialogTitle">Add contact</h2></div><button type="button" class="close-btn" data-close="contactDialog">×</button></div>
+      <input type="hidden" id="contactLeadId"><input type="hidden" id="contactIndex">
+      <label class="field"><span>Full name *</span><input id="cName" required maxlength="120"></label>
+      <label class="field"><span>Job title / responsibility</span><input id="cRole" maxlength="140"></label>
+      <label class="field"><span>Public business email</span><input id="cEmail" type="email"></label>
+      <label class="field"><span>Business phone</span><input id="cPhone" type="tel"></label>
+      <label class="field"><span>LinkedIn profile</span><input id="cLinkedIn" type="url" placeholder="https://"></label>
+      <label class="field"><span>Email / message subject</span><input id="cSubject"></label>
+      <label class="field"><span>Personalised message</span><textarea id="cMessage" rows="8"></textarea></label>
+      <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="contactDialog">Cancel</button><button type="submit" class="primary-btn">Save contact</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="logDialog" class="app-dialog small-dialog">
+    <form id="logForm" method="dialog"><div class="dialog-header"><div><p class="eyebrow">ACTIVITY RECORD</p><h2>Log an interaction</h2></div><button type="button" class="close-btn" data-close="logDialog">×</button></div>
+      <input type="hidden" id="logLeadId">
+      <label class="field"><span>Interaction type</span><select id="logType"><option>Profile reviewed</option><option>Connection request sent</option><option>Connection accepted</option><option>Email sent</option><option>LinkedIn message sent</option><option>Follow-up sent</option><option>Reply received</option><option>Call completed</option><option>Meeting booked</option><option>Requirement confirmed</option><option>Other</option></select></label>
+      <label class="field"><span>What happened?</span><textarea id="logNote" rows="4" placeholder="Add a short note…"></textarea></label>
+      <label class="field"><span>Next follow-up date</span><input id="logFollowUp" type="date"></label>
+      <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="logDialog">Cancel</button><button type="submit" class="primary-btn">Save activity</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
