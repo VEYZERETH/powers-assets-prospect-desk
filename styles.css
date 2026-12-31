@@ -7,3 +7,46 @@
 
 .section-divider{grid-column:1/-1;border-bottom:1px solid var(--line);padding:12px 0 7px;margin-top:7px;color:var(--blue);font-size:9px;font-weight:800;letter-spacing:.12em}
 .followup-section{margin-bottom:20px}.followup-section-title{font-size:11px;color:var(--navy);margin:0 0 9px;display:flex;align-items:center;gap:8px}.followup-section-title span{background:#edf2f6;border-radius:30px;padding:2px 7px;color:#708196;font-size:9px}
+
+/* Release 1.1 — bulk workflow and targeted Gmail sender watch */
+.bulk-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;margin:0 0 13px;background:#f5f8fb;border:1px solid var(--line);border-radius:12px;color:var(--navy);font-size:10px}
+.bulk-select-all{display:flex;align-items:center;gap:7px;font-weight:700;color:#4b6074}
+.bulk-select-all input,.prospect-card-select input,.watch-check input{accent-color:#173b5a;width:16px;height:16px}
+.bulk-toolbar>strong{color:#6b7c8e;font-size:10px}
+.bulk-toolbar-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.bulk-toolbar .secondary-btn{min-height:34px;padding:7px 12px;font-size:10px}
+.bulk-toolbar .text-btn{font-size:10px}
+.prospect-card{position:relative}
+.prospect-card-select{display:flex;justify-content:flex-end;margin:-4px 0 8px}
+.prospect-card-select label{display:inline-flex;align-items:center;gap:5px;color:#718195;font-size:9px;font-weight:700;cursor:pointer}
+.prospect-card-select input{width:15px;height:15px;accent-color:#173b5a}
+.response-tag{background:#edf4fa;color:#315c7a}
+.watch-count{font-size:10px;font-weight:800;color:#245d7d;background:#eaf2f8;border-radius:30px;padding:7px 10px;white-space:nowrap}
+.email-watch-intro{margin-bottom:14px}
+.watch-list{display:flex;flex-direction:column;gap:9px}
+.watch-row{display:flex;align-items:flex-start;gap:11px;padding:13px;border:1px solid #e7edf2;border-radius:12px;background:#fff}
+.watch-check{padding-top:3px;cursor:pointer}
+.watch-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.watch-row-main strong{font-size:11px;color:var(--navy)}
+.watch-row-main small,.watch-recipient{font-size:9px;color:#78899a;overflow-wrap:anywhere}
+.watch-address-label{display:flex;flex-direction:column;gap:5px;margin-top:6px;font-size:9px;font-weight:700;color:#687d91}
+.watch-address-label input{height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;font-size:11px;color:var(--ink);width:100%;background:#fbfcfd}
+.watch-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
+.watch-actions button{min-height:40px}
+.hint-block{font-size:10px;color:#7d8b99;line-height:1.6;margin:12px 0 0}
+.email-setup{margin-top:14px}
+.email-setup h2{font-size:14px;color:var(--navy);margin:0 0 10px}
+.email-setup p,.email-setup li{font-size:10px;line-height:1.7;color:#596d81}
+.email-setup ol{padding-left:20px;margin:0 0 12px}
+.email-setup li{margin:7px 0}
+.bulk-target-summary{font-size:11px;color:#607387;line-height:1.55;margin:-7px 0 4px}
+.bulk-toolbar button:disabled,.watch-actions button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:760px){
+  .mobile-nav button{font-size:17px}
+  .mobile-nav button small{font-size:8px}
+  .bulk-toolbar{gap:8px;padding:9px}
+  .bulk-toolbar-actions{width:100%;margin-left:0}
+  .bulk-toolbar-actions button{flex:1}
+  .watch-actions button{width:100%}
+  .watch-row{padding:11px}
+}

@@ -12,6 +12,9 @@ A phone-first, offline-capable prospecting CRM/PWA for the Powers Assets busines
 - One-tap LinkedIn, company website and contact-page links.
 - Prospect statuses, priorities, follow-up dates and activity history.
 - Search and filters by company, country, status and priority.
+- Multi-select prospects and safely log the same activity or follow-up to each selected record while keeping individual histories.
+- Classify automatic acknowledgements, human responses and delivery failures separately.
+- Select exact reply-sender addresses and generate a Gmail filter query for a dedicated `PA Prospect Replies` label.
 - JSON backup export/import and CSV export.
 - PWA manifest and service worker for install/offline use.
 
@@ -26,6 +29,20 @@ A phone-first, offline-capable prospecting CRM/PWA for the Powers Assets busines
 7. In Chrome, use **Add to Home screen** / **Install app** when offered.
 
 No build command, npm install, API key or paid hosting is required for this version.
+
+## Gmail reply notifications — free, selective setup
+
+This release does **not** sign in to Gmail, read message contents, or store mailbox credentials. Instead, the Email Watch screen lets you select exact sender addresses and generates a Gmail search/filter query. Gmail remains responsible for email access and phone push notifications.
+
+1. In the app, open **Email** / **Targeted email alerts**.
+2. Tick only the contact addresses you want to watch. If replies arrive from a different sender address (for example, an autoresponder or another staff member), enter that address in **Reply sender address to watch**.
+3. Copy the generated Gmail query and open Gmail in a desktop browser (or Chrome with Desktop site enabled).
+4. Search using that query, then choose **Create filter**. Apply the label `PA Prospect Replies`. For the most selective alerts, also choose **Skip the Inbox (Archive it)** so these messages are separated from regular Primary-inbox notifications. Do not apply the filter to old conversations unless you intend to.
+5. In Gmail for Android, open **Settings → your account → Manage labels → PA Prospect Replies**. Sync messages, then enable **Label notifications**. Disable notifications on Inbox/Primary labels if you want notifications only for the dedicated prospect-replies label; keep Android's Gmail app notifications enabled.
+
+Google's help pages: [Create Gmail filters](https://support.google.com/mail/answer/6579) · [Set label notifications on Android](https://support.google.com/mail/answer/1075549) · [Gmail search operators](https://support.google.com/mail/answer/7190).
+
+This is a no-subscription workflow. It uses Gmail's own filtered notifications, not a live inbox panel inside the PWA. A later direct Gmail API integration would require Google OAuth consent and a secure backend. Gmail's server push mechanism requires Cloud Pub/Sub and a backend endpoint, so it is deliberately not represented as an already-working feature in this local-first release.
 
 ## Data and privacy — important
 
@@ -44,6 +61,13 @@ For multi-device access, shared team accounts, cloud sync, role permissions and 
 ## Updating the starter records
 
 You can add, edit, search, filter and update prospects inside the app. Export a JSON backup before major edits. The `data.js` file contains the initial seed records used only on first launch in a browser with no existing saved workspace.
+
+## Release 1.1 features
+
+- Pipeline selection checkboxes, select-visible control, bulk activity logging, bulk follow-up scheduling and internal-note updates.
+- Separate response classifications for automatic acknowledgement, human response and delivery failure. Automatic acknowledgements do not mark a property requirement as confirmed.
+- Email Watch page with editable reply-sender addresses, a multi-sender Gmail filter query, copy/open Gmail actions and Android label-notification instructions.
+- Existing localStorage key and backup format retained for forward compatibility with the previous release. Export a JSON backup before updating GitHub Pages anyway.
 
 ## Files
 

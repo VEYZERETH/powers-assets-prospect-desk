@@ -18,7 +18,7 @@
         <span class="brand-copy"><strong>POWERS ASSETS</strong><small>PROSPECT DESK</small></span>
       </a>
       <div class="top-actions">
-        <span class="local-pill"><i></i> Saved on this device</span>
+        <span class="local-pill"><i></i> Saved on this device · v1.1</span>
         <button class="icon-btn" id="exportBtn" title="Export backup" aria-label="Export backup">↓</button>
       </div>
     </header>
@@ -29,6 +29,7 @@
         <button class="nav-item active" data-view="dashboard"><span>▦</span> Overview</button>
         <button class="nav-item" data-view="pipeline"><span>▤</span> Prospect pipeline <b id="navLeadCount">0</b></button>
         <button class="nav-item" data-view="followups"><span>◷</span> Follow-ups <b id="navDueCount">0</b></button>
+        <button class="nav-item" data-view="emailwatch"><span>✉</span> Email watch <b id="navWatchCount">0</b></button>
         <button class="nav-item" data-view="playbook"><span>◇</span> Playbook</button>
         <div class="nav-divider"></div>
         <div class="nav-label">DATA</div>
@@ -75,6 +76,7 @@
             <select id="priorityFilter" aria-label="Filter by priority"><option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select>
           </div>
           <div class="result-line"><span id="resultCount">0 prospects</span><span class="hint">Select a prospect to open its contact and outreach workspace.</span></div>
+          <div class="bulk-toolbar" id="bulkToolbar"><label class="bulk-select-all"><input type="checkbox" id="selectVisible"> Select visible</label><strong id="selectedCount">0 selected</strong><div class="bulk-toolbar-actions"><button class="secondary-btn" id="bulkActionsBtn" disabled>Bulk actions</button><button class="text-btn" id="clearSelectionBtn" disabled>Clear</button></div></div>
           <div id="pipelineList" class="prospect-grid"></div>
         </section>
 
@@ -82,6 +84,14 @@
           <div class="page-heading compact-heading"><div><p class="eyebrow">RELATIONSHIP FOLLOW-THROUGH</p><h1>Follow-ups</h1><p class="subheading">Your next contact dates and outstanding actions.</p></div><button class="secondary-btn" id="exportFollowups">Export follow-up list</button></div>
           <div class="followup-summary" id="followupSummary"></div>
           <div class="panel"><div id="followupList" class="task-list large-task-list"></div></div>
+        </section>
+
+        <section id="view-emailwatch" class="view">
+          <div class="page-heading compact-heading"><div><p class="eyebrow">GMAIL REPLY FILTERS</p><h1>Targeted email alerts</h1><p class="subheading">Choose the exact sender addresses whose replies you want Gmail to notify you about.</p></div></div>
+          <section class="panel email-watch-intro"><div class="panel-heading"><div><h2>Selected reply senders</h2><p>Only contacts you select here are included in the Gmail filter query.</p></div><span class="watch-count" id="watchedCount">0 watched</span></div><div class="notice"><strong>Privacy-first approach:</strong> this version does not read your inbox or ask for your Gmail password. It generates a sender filter; Gmail handles the notifications through its own label system.</div></section>
+          <section class="panel"><div class="panel-heading"><div><h2>Choose contacts to watch</h2><p>Use the actual sender address seen on a reply. If you leave it blank, the app uses the contact email saved in the record.</p></div></div><div id="emailWatchList" class="watch-list"></div><div class="watch-actions"><button class="primary-btn" id="copyGmailQuery" disabled>Copy Gmail filter query</button><button class="secondary-btn" id="openGmailSearch" disabled>Open Gmail search</button></div><p class="hint-block">The search query is generated from exact email addresses. If a person replies from a different address, add that reply address to the contact's “Reply sender address to watch” field.</p></section>
+          <section class="panel email-setup"><h2>Set up notifications on Android — no subscription required</h2><ol><li>Select the sender contacts above and copy the Gmail query.</li><li>Open Gmail in Chrome. If needed, use Chrome's <strong>Desktop site</strong> option. Paste the query in Gmail's search bar and search.</li><li>Open the search options and choose <strong>Create filter</strong>.</li><li>Choose <strong>Apply the label</strong>, create or select <strong>PA Prospect Replies</strong>, and choose <strong>Skip the Inbox (Archive it)</strong> if you want these messages separated from your normal inbox notifications. Do not select “Also apply to matching conversations” unless you deliberately want old messages labelled too.</li><li>On your Android Gmail app, open <strong>Settings → your account → Manage labels → PA Prospect Replies</strong>. Set Sync messages to <strong>All</strong> or <strong>Last 30 days</strong>, then enable <strong>Label notifications</strong>.</li><li>To avoid unrelated alerts, check the Inbox/Primary label notification settings and disable notifications there while leaving <strong>PA Prospect Replies</strong> enabled. Keep device-level Gmail notifications enabled.</li></ol><a class="muted-link" href="https://support.google.com/mail/answer/6579" target="_blank" rel="noopener">Google: create Gmail filters</a> · <a class="muted-link" href="https://support.google.com/mail/answer/1075549" target="_blank" rel="noopener">Google: label notifications on Android</a></section>
+          <section class="panel email-setup"><h2>Important limitations</h2><p>Gmail will notify you about new messages matching the sender addresses in the filter. This page does not display email contents inside the Prospect Desk and does not automatically classify replies. You record the reply type in the prospect's activity history. Direct inbox reading and in-app synchronisation would require a separate Google OAuth integration and a secure backend; it is not part of this free local-first release.</p></section>
         </section>
 
         <section id="view-playbook" class="view">
@@ -98,7 +108,7 @@
         </section>
       </main>
     </div>
-    <nav class="mobile-nav" aria-label="Main navigation"><button class="active" data-view="dashboard">▦<small>Overview</small></button><button data-view="pipeline">▤<small>Pipeline</small></button><button data-view="followups">◷<small>Follow-ups</small></button><button data-view="playbook">◇<small>Playbook</small></button></nav>
+    <nav class="mobile-nav" aria-label="Main navigation"><button class="active" data-view="dashboard">▦<small>Overview</small></button><button data-view="pipeline">▤<small>Pipeline</small></button><button data-view="followups">◷<small>Follow-ups</small></button><button data-view="emailwatch">✉<small>Email</small></button><button data-view="playbook">◇<small>Playbook</small></button></nav>
   </div>
 
   <dialog id="leadDialog" class="app-dialog">
@@ -154,6 +164,7 @@
       <label class="field"><span>Full name *</span><input id="cName" required maxlength="120"></label>
       <label class="field"><span>Job title / responsibility</span><input id="cRole" maxlength="140"></label>
       <label class="field"><span>Public business email</span><input id="cEmail" type="email"></label>
+      <label class="field"><span>Reply sender address to watch (optional)</span><input id="cWatchAddress" type="email" placeholder="Use this if replies come from another address"></label>
       <label class="field"><span>Business phone</span><input id="cPhone" type="tel"></label>
       <label class="field"><span>LinkedIn profile</span><input id="cLinkedIn" type="url" placeholder="https://"></label>
       <label class="field"><span>Email / message subject</span><input id="cSubject"></label>
@@ -165,10 +176,20 @@
   <dialog id="logDialog" class="app-dialog small-dialog">
     <form id="logForm" method="dialog"><div class="dialog-header"><div><p class="eyebrow">ACTIVITY RECORD</p><h2>Log an interaction</h2></div><button type="button" class="close-btn" data-close="logDialog">×</button></div>
       <input type="hidden" id="logLeadId">
-      <label class="field"><span>Interaction type</span><select id="logType"><option>Profile reviewed</option><option>Connection request sent</option><option>Connection accepted</option><option>Email sent</option><option>LinkedIn message sent</option><option>Follow-up sent</option><option>Reply received</option><option>Call completed</option><option>Meeting booked</option><option>Requirement confirmed</option><option>Other</option></select></label>
+      <label class="field"><span>Interaction type</span><select id="logType"><option>Profile reviewed</option><option>Connection request sent</option><option>Connection accepted</option><option>Email sent</option><option>LinkedIn message sent</option><option>Follow-up sent</option><option>Reply received</option><option>Automatic acknowledgement received</option><option>Human response received</option><option>Delivery failed / bounced</option><option>Call completed</option><option>Meeting booked</option><option>Requirement confirmed</option><option>Other</option></select></label>
       <label class="field"><span>What happened?</span><textarea id="logNote" rows="4" placeholder="Add a short note…"></textarea></label>
       <label class="field"><span>Next follow-up date</span><input id="logFollowUp" type="date"></label>
       <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="logDialog">Cancel</button><button type="submit" class="primary-btn">Save activity</button></div>
+    </form>
+  </dialog>
+  <dialog id="bulkDialog" class="app-dialog small-dialog">
+    <form id="bulkForm" method="dialog"><div class="dialog-header"><div><p class="eyebrow">MULTI-SELECT UPDATE</p><h2>Bulk actions</h2></div><button type="button" class="close-btn" data-close="bulkDialog">×</button></div>
+      <p id="bulkTargetSummary" class="bulk-target-summary"></p>
+      <label class="field"><span>Action to apply to every selected prospect</span><select id="bulkAction"><option value="auto">Record automatic acknowledgement</option><option value="human">Record human response received</option><option value="failed">Record delivery failure / bounce</option><option value="followup">Set the same follow-up date</option><option value="note">Append an internal note</option></select></label>
+      <label class="field" id="bulkDateWrap" hidden><span>Follow-up date</span><input id="bulkDate" type="date"></label>
+      <label class="field" id="bulkNoteWrap" hidden><span>Internal note to append</span><textarea id="bulkNote" rows="3" placeholder="Add a short note to each selected company"></textarea></label>
+      <div class="notice">Each selected company keeps its own activity history. Automatic acknowledgements are not marked as confirmed requirements.</div>
+      <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="bulkDialog">Cancel</button><button type="submit" class="primary-btn">Apply to selected</button></div>
     </form>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

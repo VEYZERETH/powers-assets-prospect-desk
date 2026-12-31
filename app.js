@@ -10,6 +10,8 @@
   let activeLeadId = null;
   let activeContactIndex = 0;
   let toastTimer = null;
+  const selectedProspectIds = new Set();
+  const GMAIL_REPLY_LABEL = 'PA Prospect Replies';
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -83,6 +85,8 @@
   function updateNavCounts() {
     $('navLeadCount').textContent = prospects.length;
     $('navDueCount').textContent = prospects.filter(isDue).length;
+    const watched = getWatchedContacts().length;
+    if ($('navWatchCount')) $('navWatchCount').textContent = watched;
   }
   function showView(view) {
     currentView = view;
@@ -95,6 +99,7 @@
     renderDashboard();
     renderPipeline();
     renderFollowups();
+    renderEmailWatch();
   }
   function sortedProspects(list) {
     const order = {High:0,Medium:1,Low:2};
@@ -120,23 +125,75 @@
     const formStatus = $('fStatus');
     STATUS.forEach(status => { const opt=document.createElement('option'); opt.value=status; opt.textContent=status; formStatus.appendChild(opt); });
   }
-  function renderPipeline() {
+  function getFilteredProspects() {
     const query = ($('searchInput')?.value || '').toLowerCase().trim();
     const country = $('countryFilter')?.value || '';
     const status = $('statusFilter')?.value || '';
     const priority = $('priorityFilter')?.value || '';
-    let list = sortedProspects(prospects).filter(p => {
-      const haystack = [p.company,p.country,p.city,p.sector,p.summary,p.primaryName,p.firstLine,...(p.contacts||[]).flatMap(c=>[c.name,c.role])].join(' ').toLowerCase();
+    return sortedProspects(prospects).filter(p => {
+      const haystack = [p.company,p.country,p.city,p.sector,p.summary,p.primaryName,p.firstLine,...(p.contacts||[]).flatMap(c=>[c.name,c.role,c.email,c.watchAddress])].join(' ').toLowerCase();
       return (!query || haystack.includes(query)) && (!country || p.country === country) && (!status || p.status === status) && (!priority || p.priority === priority);
     });
+  }
+  function updateBulkToolbar(visibleList=getFilteredProspects()) {
+    const count = selectedProspectIds.size;
+    $('selectedCount').textContent = `${count} selected`;
+    $('bulkActionsBtn').disabled = count === 0;
+    $('clearSelectionBtn').disabled = count === 0;
+    const visibleIds = visibleList.map(p=>p.id);
+    const selectedVisible = visibleIds.filter(id=>selectedProspectIds.has(id)).length;
+    $('selectVisible').checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+    $('selectVisible').indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
+  }
+  function renderPipeline() {
+    const list = getFilteredProspects();
     $('resultCount').textContent = `${list.length} prospect${list.length===1?'':'s'}`;
     $('pipelineList').innerHTML = list.map(p => `
       <article class="prospect-card" data-open="${esc(p.id)}">
+        <div class="prospect-card-select"><label><input type="checkbox" data-prospect-select="${esc(p.id)}" ${selectedProspectIds.has(p.id)?'checked':''}><span>Select</span></label></div>
         <div class="prospect-top"><div class="company-mark">${esc(initials(p.company))}</div><div class="prospect-title"><h3>${esc(p.company)}</h3><p>${esc(p.city || p.country)} · ${esc(p.sector)}</p></div><span class="card-chevron">›</span></div>
-        <div class="prospect-meta"><span class="tag ${statusClass(p.status)}">${esc(p.status)}</span><span class="tag ${priorityClass(p.priority)}">${esc(p.priority)} priority</span><span class="tag">${esc(p.qualification || 'Unqualified')}</span></div>
+        <div class="prospect-meta"><span class="tag ${statusClass(p.status)}">${esc(p.status)}</span><span class="tag ${priorityClass(p.priority)}">${esc(p.priority)} priority</span><span class="tag">${esc(p.qualification || 'Unqualified')}</span>${p.responseType?`<span class="tag response-tag">${esc(p.responseType)}</span>`:''}</div>
         <div class="prospect-signal">${esc(p.summary || p.signal || 'No research summary added yet.')}</div>
         <div class="prospect-foot"><span>${esc(p.contacts?.[0]?.name || 'Contact not identified')}</span><span>${p.nextFollowUp ? `Next: ${dateLabel(p.nextFollowUp)}` : 'No follow-up date'}</span></div>
       </article>`).join('') || '<div class="panel empty-state">No prospects match these filters.</div>';
+    updateBulkToolbar(list);
+  }
+  function getContactRows() {
+    const rows=[];
+    prospects.forEach(lead=>{
+      const contacts = lead.contacts?.length ? lead.contacts : [getContact(lead,0)];
+      contacts.forEach((contact,index)=>{
+        const address = String(contact.watchAddress || contact.email || '').trim();
+        if (contact.email || address) rows.push({lead,contact,index,address});
+      });
+    });
+    return rows;
+  }
+  function getWatchedContacts() {
+    return getContactRows().filter(row=>row.contact.watchEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(row.contact.watchAddress || row.contact.email || '').trim()));
+  }
+  function getMutableContact(lead,index) {
+    if(!Array.isArray(lead.contacts)) lead.contacts=[];
+    if(!lead.contacts[index]) lead.contacts[index]={...getContact(lead,index)};
+    return lead.contacts[index];
+  }
+  function getGmailFilterQuery() {
+    const addresses=[...new Set(getWatchedContacts().map(row=>String(row.contact.watchAddress || row.contact.email).trim().toLowerCase()))];
+    return addresses.length ? `{${addresses.map(address=>`from:${address}`).join(' ')}}` : '';
+  }
+  function renderEmailWatch() {
+    const rows=getContactRows();
+    const watched=getWatchedContacts();
+    $('watchedCount').textContent = `${watched.length} watched`;
+    $('copyGmailQuery').disabled = watched.length===0;
+    $('openGmailSearch').disabled = watched.length===0;
+    $('emailWatchList').innerHTML = rows.map(({lead,contact,index,address})=>`
+      <div class="watch-row">
+        <label class="watch-check"><input type="checkbox" data-watch-email="${esc(lead.id)}" data-watch-index="${index}" ${contact.watchEmail?'checked':''}><span></span></label>
+        <div class="watch-row-main"><strong>${esc(contact.name||'Company contact')}</strong><small>${esc(lead.company)} · ${esc(contact.role||'Role not recorded')}</small><span class="watch-recipient">Sent to: ${esc(contact.email||'No outbound email saved')}</span>
+          <label class="watch-address-label">Reply sender address to watch<input type="email" data-watch-address="${esc(lead.id)}" data-watch-index="${index}" value="${esc(address)}" placeholder="reply-sender@company.com"></label>
+        </div>
+      </div>`).join('') || '<div class="empty-state">No contact email addresses are saved yet. Add a verified email address to a prospect contact first.</div>';
   }
   function renderFollowups() {
     const due = sortedProspects(prospects.filter(isDue));
@@ -184,7 +241,7 @@
             <section class="detail-card"><h3>Research sources</h3><div class="detail-value">${sources||'No sources recorded.'}</div></section>
           </div>
           <div>
-            <section class="detail-card"><h3>Pipeline control</h3><div class="inline-form"><label>Status <select class="status-select" id="detailStatus">${STATUS.map(s=>`<option ${lead.status===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label><label>Priority <select id="detailPriority"><option ${lead.priority==='High'?'selected':''}>High</option><option ${lead.priority==='Medium'?'selected':''}>Medium</option><option ${lead.priority==='Low'?'selected':''}>Low</option></select></label></div><div class="inline-form" style="margin-top:12px"><label>Next follow-up <input type="date" id="detailFollowUp" value="${esc(lead.nextFollowUp||'')}"></label><button class="action-btn" id="saveQuickFields">Save</button></div><span class="detail-label">Last contact</span><div class="detail-value">${dateLabel(lead.lastContact)}</div></section>
+            <section class="detail-card"><h3>Pipeline control</h3><div class="inline-form"><label>Status <select class="status-select" id="detailStatus">${STATUS.map(s=>`<option ${lead.status===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label><label>Priority <select id="detailPriority"><option ${lead.priority==='High'?'selected':''}>High</option><option ${lead.priority==='Medium'?'selected':''}>Medium</option><option ${lead.priority==='Low'?'selected':''}>Low</option></select></label></div><div class="inline-form" style="margin-top:12px"><label>Next follow-up <input type="date" id="detailFollowUp" value="${esc(lead.nextFollowUp||'')}"></label><button class="action-btn" id="saveQuickFields">Save</button></div><span class="detail-label">Last contact</span><div class="detail-value">${dateLabel(lead.lastContact)}</div><span class="detail-label">Latest response classification</span><div class="detail-value">${esc(lead.responseType||'Not classified')}</div></section>
             <section class="detail-card"><h3>Selected outreach draft</h3><div class="inline-form" style="margin-bottom:10px"><label>Message for <select id="contactPicker">${contacts.map((c,i)=>`<option value="${i}" ${i===activeContactIndex?'selected':''}>${esc(c.name||`Contact ${i+1}`)}</option>`).join('')}</select></label></div><div class="draft-box">${esc(getMessage(lead,contact))}</div><div class="contact-links" style="margin-top:10px">${email?`<a class="action-btn primary" href="${esc(email)}">✉ Open prepared email</a>`:`<button class="action-btn primary" data-copy="${esc(getMessage(lead,contact))}">▣ Copy for LinkedIn</button>`}<button class="action-btn" data-copy="${esc(getMessage(lead,contact))}">Copy draft</button></div></section>
             <section class="detail-card"><h3>Activity history</h3>${history}</section>
             <section class="detail-card"><h3>Internal notes</h3><p>${esc(lead.notes||'No notes yet.')}</p></section>
@@ -213,7 +270,7 @@
   function saveLeadForm(event) {
     event.preventDefault();
     const id=$('leadId').value; const index=prospects.findIndex(p=>p.id===id); const current=index>=0?prospects[index]:null;
-    const contact={name:$('fContact').value.trim(),role:$('fRole').value.trim(),linkedin:$('fLinkedIn').value.trim(),email:$('fEmail').value.trim(),emailType:'User-entered — verify before use',phone:$('fPhone').value.trim(),messageSubject:current?.contacts?.[0]?.messageSubject||`${$('fCompany').value.trim()} — property sourcing enquiry`,message:$('fMessage').value.trim()};
+    const priorContact=current?.contacts?.[0]||{}; const contact={...priorContact,name:$('fContact').value.trim(),role:$('fRole').value.trim(),linkedin:$('fLinkedIn').value.trim(),email:$('fEmail').value.trim(),emailType:priorContact.emailType||'User-entered — verify before use',phone:$('fPhone').value.trim(),messageSubject:priorContact.messageSubject||`${$('fCompany').value.trim()} — property sourcing enquiry`,message:$('fMessage').value.trim()};
     const record={...(current||{}),id:id||`PA-${$('fCountry').value==='UAE'?'AE':'NG'}-${Date.now().toString().slice(-6)}`,company:$('fCompany').value.trim(),country:$('fCountry').value,city:$('fCity').value.trim(),sector:$('fSector').value.trim(),priority:$('fPriority').value,status:$('fStatus').value,qualification:$('fQualification').value,website:$('fWebsite').value.trim(),companyLinkedIn:$('fCompanyLinkedIn').value.trim(),contactPage:$('fContactPage').value.trim(),signal:$('fSignal').value.trim(),summary:$('fSignal').value.trim(),signalDate:$('fSignalDate').value,assets:$('fAssets').value.trim(),firstLine:$('fFirstLine').value.trim(),nextFollowUp:$('fFollowUp').value,lastContact:$('fLastContact').value,requirement:{status:$('fReqStatus').value,assetType:$('fReqAssetType').value.trim(),location:$('fReqLocation').value.trim(),transaction:$('fReqTransaction').value,size:$('fReqSize').value.trim(),budget:$('fReqBudget').value.trim(),timeline:$('fReqTimeline').value,specifications:$('fReqSpecs').value.trim()},notes:$('fNotes').value.trim(),sources:$('fSources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),contacts:[contact,...(current?.contacts||[]).slice(1)],activities:current?.activities||[],updatedAt:nowISO()};
     if (!record.contacts[0].name && !record.contacts[0].email && !record.contacts[0].linkedin) record.contacts=[];
     if (index>=0) prospects[index]=record; else {record.createdAt=nowISO();prospects.unshift(record);}
@@ -225,13 +282,13 @@
     $('contactForm').reset(); $('contactLeadId').value=leadId; $('contactIndex').value=index===null?'':String(index);
     const contact=index===null?null:getContact(lead,index);
     $('contactDialogTitle').textContent=contact?'Edit contact':'Add contact';
-    $('cName').value=contact?.name||''; $('cRole').value=contact?.role||''; $('cEmail').value=contact?.email||''; $('cPhone').value=contact?.phone||''; $('cLinkedIn').value=contact?.linkedin||''; $('cSubject').value=contact?.messageSubject||`${lead.company} — property sourcing enquiry`; $('cMessage').value=contact?.message||getMessage(lead,contact);
+    $('cName').value=contact?.name||''; $('cRole').value=contact?.role||''; $('cEmail').value=contact?.email||''; $('cWatchAddress').value=contact?.watchAddress||''; $('cPhone').value=contact?.phone||''; $('cLinkedIn').value=contact?.linkedin||''; $('cSubject').value=contact?.messageSubject||`${lead.company} — property sourcing enquiry`; $('cMessage').value=contact?.message||getMessage(lead,contact);
     $('contactDialog').showModal();
   }
   function saveContactForm(event) {
     event.preventDefault();
     const lead=prospects.find(p=>p.id===$('contactLeadId').value); if(!lead)return;
-    const index=$('contactIndex').value; const contact={name:$('cName').value.trim(),role:$('cRole').value.trim(),email:$('cEmail').value.trim(),emailType:'User-entered — verify before use',phone:$('cPhone').value.trim(),linkedin:$('cLinkedIn').value.trim(),messageSubject:$('cSubject').value.trim(),message:$('cMessage').value.trim()};
+    const index=$('contactIndex').value; const oldContact=index===''?{}:(lead.contacts||[])[Number(index)]||{}; const contact={...oldContact,name:$('cName').value.trim(),role:$('cRole').value.trim(),email:$('cEmail').value.trim(),watchAddress:$('cWatchAddress').value.trim(),watchEmail:!!oldContact.watchEmail,emailType:'User-entered — verify before use',phone:$('cPhone').value.trim(),linkedin:$('cLinkedIn').value.trim(),messageSubject:$('cSubject').value.trim(),message:$('cMessage').value.trim()};
     lead.contacts=lead.contacts||[];
     if(index==='') lead.contacts.push(contact); else lead.contacts[Number(index)]=contact;
     lead.updatedAt=nowISO(); save(); $('contactDialog').close(); openLead(lead.id,index===''?lead.contacts.length-1:Number(index)); render(); toast(index===''?'Contact added.':'Contact updated.');
@@ -248,11 +305,70 @@
     if ($('logType').value==='Connection request sent') lead.status='Connection Request Sent';
     if ($('logType').value==='Connection accepted') lead.status='Connected';
     if (['Email sent','LinkedIn message sent','Follow-up sent'].includes($('logType').value)) lead.status='Message Sent';
-    if ($('logType').value==='Reply received') lead.status='Replied';
+    if ($('logType').value==='Reply received') { lead.status='Replied'; lead.responseType='Reply received — not classified'; }
+    if ($('logType').value==='Automatic acknowledgement received') lead.responseType='Automatic acknowledgement received';
+    if ($('logType').value==='Human response received') { lead.responseType='Human response received'; if(!['Requirement Confirmed','Terms Agreed','Sourcing','Introduction Made','Closed Won'].includes(lead.status)) lead.status='Replied'; }
+    if ($('logType').value==='Delivery failed / bounced') lead.responseType='Delivery failed / bounced';
     if ($('logType').value==='Meeting booked') lead.status='Meeting Booked';
     if ($('logType').value==='Requirement confirmed') lead.status='Requirement Confirmed';
     lead.updatedAt=date; save(); $('logDialog').close(); render(); openLead(lead.id); toast('Interaction recorded.');
   }
+  function openBulkDialog() {
+    const targets=prospects.filter(p=>selectedProspectIds.has(p.id));
+    if(!targets.length){toast('Select at least one prospect first.');return;}
+    $('bulkTargetSummary').textContent=`This update will be recorded separately for ${targets.length} selected prospect${targets.length===1?'':'s'}.`;
+    $('bulkForm').reset(); $('bulkDateWrap').hidden=true; $('bulkNoteWrap').hidden=true;
+    $('bulkDialog').showModal();
+  }
+  function updateBulkFields() {
+    $('bulkDateWrap').hidden = $('bulkAction').value !== 'followup';
+    $('bulkNoteWrap').hidden = $('bulkAction').value !== 'note';
+  }
+  function applyBulkAction(event) {
+    event.preventDefault();
+    const action=$('bulkAction').value;
+    const targets=prospects.filter(p=>selectedProspectIds.has(p.id));
+    if(!targets.length)return;
+    if(action==='followup' && !$('bulkDate').value){toast('Choose a follow-up date.');return;}
+    if(action==='note' && !$('bulkNote').value.trim()){toast('Enter the note to append.');return;}
+    const now=nowISO();
+    targets.forEach(lead=>{
+      lead.activities=lead.activities||[];
+      let type='', note='';
+      if(action==='auto') { type='Automatic acknowledgement received'; note='Bulk update: automated acknowledgement recorded. This is not a human response or confirmed requirement.'; lead.responseType='Automatic acknowledgement received'; }
+      if(action==='human') { type='Human response received'; note='Bulk update: human response recorded; review the actual email and add conversation details.'; lead.responseType='Human response received'; if(!['Requirement Confirmed','Terms Agreed','Sourcing','Introduction Made','Closed Won'].includes(lead.status)) lead.status='Replied'; }
+      if(action==='failed') { type='Delivery failed / bounced'; note='Bulk update: email delivery failure recorded. Verify the address or use another official route.'; lead.responseType='Delivery failed / bounced'; }
+      if(action==='followup') { type='Follow-up scheduled'; note=`Bulk update: follow-up date set to ${$('bulkDate').value}.`; lead.nextFollowUp=$('bulkDate').value; }
+      if(action==='note') { type='Internal note added'; note=$('bulkNote').value.trim(); lead.notes=[lead.notes,note].filter(Boolean).join('\n\n'); }
+      lead.activities.push({date:now,type,note}); lead.updatedAt=now;
+    });
+    selectedProspectIds.clear(); save(); $('bulkDialog').close(); render();
+    toast(`Updated ${targets.length} prospect${targets.length===1?'':'s'}; individual histories preserved.`);
+  }
+  function handleWatchChange(event) {
+    const target=event.target;
+    if(target.matches('[data-watch-email]')){
+      const lead=prospects.find(p=>p.id===target.dataset.watchEmail);
+      if(!lead)return; const contact=getMutableContact(lead,Number(target.dataset.watchIndex));
+      contact.watchEmail=target.checked;
+      if(target.checked && !contact.watchAddress) contact.watchAddress=contact.email||'';
+      lead.updatedAt=nowISO(); save(); renderEmailWatch();
+      toast(target.checked?'Sender added to reply watchlist.':'Sender removed from reply watchlist.');
+      return;
+    }
+    if(target.matches('[data-watch-address]')){
+      const lead=prospects.find(p=>p.id===target.dataset.watchAddress);
+      if(!lead)return; const contact=getMutableContact(lead,Number(target.dataset.watchIndex));
+      contact.watchAddress=target.value.trim(); lead.updatedAt=nowISO(); save(); renderEmailWatch();
+      toast('Reply sender address saved.');
+    }
+  }
+  function openGmailSearch() {
+    const query=getGmailFilterQuery();
+    if(!query){toast('Select at least one valid reply sender first.');return;}
+    window.open(`https://mail.google.com/mail/u/0/#search/${encodeURIComponent(query)}`,'_blank','noopener');
+  }
+
   async function copyText(text) {
     try { await navigator.clipboard.writeText(String(text)); toast('Copied to clipboard.'); }
     catch { const ta=document.createElement('textarea'); ta.value=String(text); document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');toast('Copied to clipboard.');}catch{toast('Copy failed. Select and copy the text manually.');} ta.remove(); }
@@ -266,8 +382,8 @@
   }
   function csvCell(value) { return `"${String(value??'').replace(/"/g,'""')}"`; }
   function exportCSV(list=prospects,name=`powers-assets-prospects-${todayISO()}.csv`) {
-    const headers=['ID','Company','Country','City','Sector','Priority','Status','Qualification','Contact','Role','Email','Phone','Person LinkedIn','Company LinkedIn','Website','Signal','Signal Date','Assets','First Line','Message','Next Follow-up','Last Contact','Notes','Sources'];
-    const rows=list.map(p=>{const c=getContact(p,0);return [p.id,p.company,p.country,p.city,p.sector,p.priority,p.status,p.qualification,c.name,c.role,c.email,c.phone,c.linkedin,p.companyLinkedIn,p.website,p.signal,p.signalDate,p.assets,p.firstLine,getMessage(p,c),p.nextFollowUp,p.lastContact,p.notes,(p.sources||[]).join(' | ')];});
+    const headers=['ID','Company','Country','City','Sector','Priority','Status','Qualification','Response Classification','Contact','Role','Email','Phone','Person LinkedIn','Company LinkedIn','Website','Signal','Signal Date','Assets','First Line','Message','Next Follow-up','Last Contact','Notes','Sources'];
+    const rows=list.map(p=>{const c=getContact(p,0);return [p.id,p.company,p.country,p.city,p.sector,p.priority,p.status,p.qualification,p.responseType||'',c.name,c.role,c.email,c.phone,c.linkedin,p.companyLinkedIn,p.website,p.signal,p.signalDate,p.assets,p.firstLine,getMessage(p,c),p.nextFollowUp,p.lastContact,p.notes,(p.sources||[]).join(' | ')];});
     download(name,[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8'); toast('CSV exported.');
   }
   function importBackup(file) {
@@ -286,6 +402,7 @@
     exportCSV(list,`powers-assets-followups-${todayISO()}.csv`);
   }
   function handleClick(event) {
+    if(event.target.closest('[data-prospect-select]')) return;
     const viewBtn=event.target.closest('[data-view]'); if(viewBtn){showView(viewBtn.dataset.view);return;}
     const goto=event.target.closest('[data-goto]');if(goto){showView(goto.dataset.goto);return;}
     const close=event.target.closest('[data-close]');if(close){$(close.dataset.close).close();return;}
@@ -296,6 +413,10 @@
     const editContact=event.target.closest('[data-edit-contact]');if(editContact){openContactForm(activeLeadId,Number(editContact.dataset.editContact));return;}
     const copy=event.target.closest('[data-copy]');if(copy){copyText(copy.dataset.copy);return;}
     const contactIndex=event.target.closest('[data-contact-index]');if(contactIndex){openLead(activeLeadId,Number(contactIndex.dataset.contactIndex));return;}
+    if(event.target.closest('#bulkActionsBtn')){openBulkDialog();return;}
+    if(event.target.closest('#clearSelectionBtn')){selectedProspectIds.clear();renderPipeline();return;}
+    if(event.target.closest('#copyGmailQuery')){const q=getGmailFilterQuery();if(q)copyText(q);else toast('Select at least one valid sender address.');return;}
+    if(event.target.closest('#openGmailSearch')){openGmailSearch();return;}
   }
   function handleDetailChange(event) {
     if(event.target.id==='contactPicker'){openLead(activeLeadId,Number(event.target.value));return;}
@@ -308,6 +429,11 @@
     document.addEventListener('click',handleClick);
     $('detailContent').addEventListener('click',handleDetailChange);
     $('detailContent').addEventListener('change',handleDetailChange);
+    $('pipelineList').addEventListener('change',event=>{const input=event.target.closest('[data-prospect-select]');if(!input)return;input.checked?selectedProspectIds.add(input.dataset.prospectSelect):selectedProspectIds.delete(input.dataset.prospectSelect);updateBulkToolbar();});
+    $('selectVisible').addEventListener('change',event=>{const list=getFilteredProspects();list.forEach(p=>event.target.checked?selectedProspectIds.add(p.id):selectedProspectIds.delete(p.id));renderPipeline();});
+    $('emailWatchList').addEventListener('change',handleWatchChange);
+    $('bulkAction').addEventListener('change',updateBulkFields);
+    $('bulkForm').addEventListener('submit',applyBulkAction);
     $('addLeadTop').addEventListener('click',()=>openLeadForm());
     $('addLeadPipeline').addEventListener('click',()=>openLeadForm());
     $('leadForm').addEventListener('submit',saveLeadForm);
