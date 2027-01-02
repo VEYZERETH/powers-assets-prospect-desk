@@ -71,6 +71,7 @@
     }
     prospects.forEach(lead => {
       lead.contacts = Array.isArray(lead.contacts) ? lead.contacts : [];
+      if(lead.doNotContact) lead.contacts.forEach(contact=>{contact.watchEmail=false;});
       lead.activities = Array.isArray(lead.activities) ? lead.activities : [];
       lead.status = lead.status || 'New';
       lead.priority = lead.priority || 'Medium';
@@ -236,7 +237,7 @@
     const history = (lead.activities||[]).slice().reverse().map(a=>`<div class="history-item"><strong>${esc(a.type)}</strong><small>${dateLabel((a.date||'').slice(0,10))}${a.date?` · ${esc(new Date(a.date).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}`:''}</small><p>${esc(a.note||'')}</p></div>`).join('') || '<div class="empty-state">No activity recorded yet.</div>';
     return `<div class="detail-header"><button class="close-btn detail-close" data-close="detailDialog">×</button><p class="eyebrow">${esc(lead.country)} · ${esc(lead.sector)}</p><h2>${esc(lead.company)}</h2><p>${esc(lead.city||'Location not specified')} · ${esc(lead.qualification||'Qualification not set')}</p></div>
       <div class="detail-body">
-        <div class="detail-actions"><button class="action-btn primary" data-edit="${esc(lead.id)}">✎ Edit record</button><button class="action-btn" data-log="${esc(lead.id)}">＋ Log interaction</button>${!lead.doNotContact?`<button class="action-btn" data-copy="${esc(getMessage(lead,contact))}">▣ Copy message</button>${lead.companyLinkedIn?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.companyLinkedIn))}">Company LinkedIn</a>`:''}`:''}${lead.website?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.website))}">Website</a>`:''}${lead.contactPage?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.contactPage))}">Contact page / source</a>`:''}</div>
+        <div class="detail-actions"><button class="action-btn primary" data-edit="${esc(lead.id)}">✎ Edit record</button><button class="action-btn" data-log="${esc(lead.id)}">＋ Log interaction</button>${!lead.doNotContact?`<button class="action-btn" data-copy="${esc(getMessage(lead,contact))}">▣ Copy message</button>${lead.companyLinkedIn?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.companyLinkedIn))}">Company LinkedIn</a>`:''}`:''}${lead.website?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.website))}">Website</a>`:''}${!lead.doNotContact && lead.contactPage?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.contactPage))}">Contact page / source</a>`:''}</div>
         ${lead.doNotContact?'<div class="notice dnc-notice"><strong>Do not contact is enabled.</strong> Outbound email, phone, LinkedIn and message-copy actions are disabled for this prospect. You can still retain records and log inbound activity.</div>':''}
         <div class="detail-columns">
           <div>
@@ -441,7 +442,7 @@
           const contact={name:read(cells,'contact'),role:read(cells,'role'),email,phone:read(cells,'phone'),linkedin:read(cells,'linkedin'),messageSubject:company+' — property sourcing enquiry',message:read(cells,'message'),watchEmail:false,watchAddress:''};
           const id=read(cells,'id');const status=read(cells,'status');const priority=read(cells,'priority');
           return {
-            id:id||'PA-CSV-'+Date.now().toString(36)+'-'+index,company,country:read(cells,'country')||'Nigeria',city:read(cells,'city'),
+            id:id||'PA-CSV-'+Date.now().toString(36)+'-'+index,company,country:read(cells,'country')||'Other',city:read(cells,'city'),
             sector:read(cells,'sector'),priority:['High','Medium','Low'].includes(priority)?priority:'Medium',
             status:STATUS.includes(status)?status:'New',qualification:read(cells,'qualification')||'Potential opportunity',
             responseType:read(cells,'responseType'),companyLinkedIn:read(cells,'companyLinkedIn'),website:read(cells,'website'),
@@ -491,7 +492,7 @@
         const parsed=JSON.parse(reader.result);const list=Array.isArray(parsed)?parsed:parsed.prospects;
         if(!Array.isArray(list))throw new Error('The file does not contain a prospect list.');
         if(list.some(p=>!p||typeof p!=='object'||!p.company))throw new Error('One or more records are invalid or missing a company name.');
-        pendingBackupRestore=list.map((p,i)=>({...p,id:p.id||'PA-RESTORE-'+Date.now().toString(36)+'-'+i,contacts:Array.isArray(p.contacts)?p.contacts:[],activities:Array.isArray(p.activities)?p.activities:[]}));
+        pendingBackupRestore=list.map((p,i)=>({...p,id:p.id||'PA-RESTORE-'+Date.now().toString(36)+'-'+i,contacts:Array.isArray(p.contacts)?p.contacts.map(c=>({...c,watchEmail:p.doNotContact?false:!!c.watchEmail})):[],activities:Array.isArray(p.activities)?p.activities:[]}));
         $('restoreSummary').textContent='Backup contains '+pendingBackupRestore.length+' prospects. Merge keeps the records on this device and adds non-matching entries. Replace first downloads a safety backup.';
         $('restoreDialog').showModal();
       }catch(err){toast('Could not import backup: '+err.message);}finally{$('importFile').value='';}
@@ -503,7 +504,7 @@
     if(mode==='replace'){
       const safety={app:'Powers Assets Prospect Desk',version:1,exportedAt:nowISO(),prospects};
       download('powers-assets-safety-before-restore-'+todayISO()+'.json',JSON.stringify(safety,null,2),'application/json');
-      prospects=incoming.map(p=>({...p,contacts:Array.isArray(p.contacts)?p.contacts:[],activities:Array.isArray(p.activities)?p.activities:[]}));
+      prospects=incoming.map(p=>({...p,contacts:Array.isArray(p.contacts)?p.contacts.map(c=>({...c,watchEmail:p.doNotContact?false:!!c.watchEmail})):[],activities:Array.isArray(p.activities)?p.activities:[]}));
     }else{
       const ids=new Set(prospects.map(p=>p.id));
       const keys=new Set(prospects.filter(p=>p.company&&p.country&&p.city).map(p=>[p.company,p.country,p.city].map(x=>String(x||'').trim().toLowerCase()).join('|')));
@@ -511,7 +512,7 @@
       incoming.forEach(p=>{
         const key=[p.company,p.country,p.city].map(x=>String(x||'').trim().toLowerCase()).join('|');
         if(ids.has(p.id)||(p.company&&p.country&&p.city&&keys.has(key))){skipped++;return;}
-        prospects.push({...p,contacts:Array.isArray(p.contacts)?p.contacts:[],activities:Array.isArray(p.activities)?p.activities:[]});
+        prospects.push({...p,contacts:Array.isArray(p.contacts)?p.contacts.map(c=>({...c,watchEmail:p.doNotContact?false:!!c.watchEmail})):[],activities:Array.isArray(p.activities)?p.activities:[]});
         ids.add(p.id);if(p.company&&p.country&&p.city)keys.add(key);added++;
       });
       toast('Backup merged: '+added+' added, '+skipped+' existing matches skipped.');
