@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  checks:
+  app-checks:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -16,10 +16,34 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check JavaScript syntax
+      - name: Check PWA JavaScript syntax
         run: |
           node --check app.js
           node --check data.js
+          node --check cloud-sync.js
           node --check tests/smoke-check.mjs
-      - name: Run app smoke checks
+      - name: Run PWA smoke checks
         run: node tests/smoke-check.mjs
+
+  backend-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package.json
+      - name: Install backend dependencies
+        run: npm install
+      - name: Check backend source and schema
+        run: node tests/smoke-check.mjs
+      - name: Type-check backend
+        run: npm run typecheck
+      - name: Build backend
+        run: npm run build
