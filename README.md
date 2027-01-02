@@ -92,3 +92,16 @@ You can add, edit, search, filter and update prospects inside the app. Export a 
 ### Still intentionally not connected
 
 This remains a local-first static PWA. It does not automatically sync records between devices or users, read Gmail messages, send emails or messages, scrape Google Maps, or fetch business records automatically. Gmail alerts use sender filters and labels configured in Gmail. Cloud sync, direct Gmail API access, paid Google Places data and team permissions require a secure backend, OAuth/consent, data controls and (for some providers) billing. No API keys or passwords belong in this public repository.
+
+
+## Release 1.3 — backend and integrations foundation
+
+The repository now includes a deployable backend in `backend/` plus a Cloud & Integrations screen in the PWA.
+
+- **Cloud sync and multi-user:** Supabase Auth, personal workspaces, invitations, role-based memberships, Postgres RLS, workspace-specific sync caches and Realtime updates.
+- **Gmail:** Google OAuth connection, encrypted server-side refresh tokens, inbox listing/message reading and explicit single-recipient sending.
+- **Google Places:** server-side Places API (New) search with daily quota control and manual capture into the prospect list.
+- **Safe defaults:** Gmail and Places remain disabled until credentials are configured. The PWA continues to work locally. The first upload to any workspace requires confirmation; separate workspace caches prevent accidental cross-team data copying.
+- **Backend setup:** follow [backend/SETUP.md](backend/SETUP.md). Run [backend/supabase/migrations/001_initial.sql](backend/supabase/migrations/001_initial.sql) in Supabase SQL Editor before enabling cloud features.
+
+The repository does not contain service-role keys, OAuth secrets, Google API keys or encryption keys. Production account provisioning and Google approval/billing remain external activation steps. The Gmail sending interface is manual and one-recipient-per-action; it is not an automated bulk mailer.
