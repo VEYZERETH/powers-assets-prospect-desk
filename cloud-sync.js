@@ -294,6 +294,8 @@
   }
   function scheduleSync(records) {
     if (!activeWorkspaceId || !client || !session) return;
+    // Do not create a workspace cache until that workspace's first sync is explicitly confirmed.
+    if (!readWorkspaceCache(activeWorkspaceId)) return;
     writeWorkspaceCache(activeWorkspaceId, records);
     window.clearTimeout(syncTimer);
     syncTimer = window.setTimeout(() => syncNow(true).catch(error => note("paSyncStatus", error.message, "warning")), 1600);
@@ -376,11 +378,21 @@
     $("paSignIn").addEventListener("click", () => signIn().catch(error => note("paAccountStatus", error.message, "warning")));
     $("paSignOut").addEventListener("click", () => signOut().catch(error => note("paAccountStatus", error.message, "warning")));
     $("paSyncNow").addEventListener("click", () => syncNow(false).catch(error => note("paSyncStatus", error.message, "warning")));
-    $("paWorkspaceSelect").addEventListener("change", () => {
-      activeWorkspaceId = $("paWorkspaceSelect").value;
-      if (activeWorkspaceId) localStorage.setItem(ACTIVE_WORKSPACE_KEY, activeWorkspaceId);
-      refreshGmailStatus();
-      note("paSyncStatus", "Workspace changed. Press Sync now to load its separate records.");
+    $("paWorkspaceSelect").addEventListener("change", async () => {
+      const previousWorkspaceId = activeWorkspaceId;
+      const nextWorkspaceId = $("paWorkspaceSelect").value;
+      if (previousWorkspaceId) writeWorkspaceCache(previousWorkspaceId, readLocalProspects());
+      activeWorkspaceId = nextWorkspaceId;
+      try {
+        await syncNow(false);
+        await refreshGmailStatus();
+      } catch (error) {
+        activeWorkspaceId = previousWorkspaceId;
+        $("paWorkspaceSelect").value = previousWorkspaceId;
+        if (previousWorkspaceId) localStorage.setItem(ACTIVE_WORKSPACE_KEY, previousWorkspaceId);
+        else localStorage.removeItem(ACTIVE_WORKSPACE_KEY);
+        note("paSyncStatus", error.message + " Previous workspace restored; nothing was uploaded to the new workspace.", "warning");
+      }
     });
     $("paInviteBtn").addEventListener("click", () => inviteMember().catch(error => note("paInviteStatus", error.message, "warning")));
     $("paGmailConnect").addEventListener("click", () => connectGmail().catch(error => note("paGmailStatus", error.message, "warning")));
