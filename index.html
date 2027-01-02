@@ -18,7 +18,7 @@
         <span class="brand-copy"><strong>POWERS ASSETS</strong><small>PROSPECT DESK</small></span>
       </a>
       <div class="top-actions">
-        <span class="local-pill"><i></i> Saved on this device · v1.1</span>
+        <span class="local-pill"><i></i> Saved on this device · v1.2</span>
         <button class="icon-btn" id="exportBtn" title="Export backup" aria-label="Export backup">↓</button>
       </div>
     </header>
@@ -34,8 +34,10 @@
         <div class="nav-divider"></div>
         <div class="nav-label">DATA</div>
         <button class="nav-item" id="importBtn"><span>↑</span> Import backup</button>
+        <button class="nav-item" id="csvImportBtn"><span>↓</span> Import CSV</button>
         <button class="nav-item" id="csvBtn"><span>▦</span> Export CSV</button>
         <input id="importFile" type="file" accept="application/json,.json" hidden>
+        <input id="csvImportFile" type="file" accept=".csv,text/csv" hidden>
         <div class="side-note"><strong>Organic prospecting</strong><p>Research first. Contact individually. Record every interaction. Secure the requirement before sourcing assets.</p></div>
       </aside>
 
@@ -74,6 +76,7 @@
             <select id="countryFilter" aria-label="Filter by country"><option value="">All markets</option><option value="Nigeria">Nigeria</option><option value="UAE">Dubai / UAE</option></select>
             <select id="statusFilter" aria-label="Filter by status"><option value="">All statuses</option></select>
             <select id="priorityFilter" aria-label="Filter by priority"><option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select>
+            <select id="responseFilter" aria-label="Filter by response classification"><option value="">All response types</option><option value="Automatic acknowledgement received">Automatic acknowledgement</option><option value="Human response received">Human response</option><option value="Delivery failed / bounced">Delivery failed / bounced</option><option value="Reply received — not classified">Unclassified reply</option><option value="__none">No response recorded</option></select>
           </div>
           <div class="result-line"><span id="resultCount">0 prospects</span><span class="hint">Select a prospect to open its contact and outreach workspace.</span></div>
           <div class="bulk-toolbar" id="bulkToolbar"><label class="bulk-select-all"><input type="checkbox" id="selectVisible"> Select visible</label><strong id="selectedCount">0 selected</strong><div class="bulk-toolbar-actions"><button class="secondary-btn" id="bulkActionsBtn" disabled>Bulk actions</button><button class="text-btn" id="clearSelectionBtn" disabled>Clear</button></div></div>
@@ -149,6 +152,7 @@
         <label class="field"><span>Last contact date</span><input id="fLastContact" type="date"></label>
         <label class="field full"><span>Research sources (one URL per line)</span><textarea id="fSources" rows="3"></textarea></label>
         <label class="field full"><span>Internal notes</span><textarea id="fNotes" rows="3"></textarea></label>
+        <label class="field full dnc-field"><span><strong>Do not contact</strong><small>Respect an opt-out or explicit request not to be contacted. This removes the prospect from the Gmail reply watchlist and disables outbound actions in the record.</small></span><input id="fDoNotContact" type="checkbox"></label>
       </div>
       <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="leadDialog">Cancel</button><button type="submit" class="primary-btn">Save prospect</button></div>
     </form>
@@ -191,6 +195,19 @@
       <div class="notice">Each selected company keeps its own activity history. Automatic acknowledgements are not marked as confirmed requirements.</div>
       <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="bulkDialog">Cancel</button><button type="submit" class="primary-btn">Apply to selected</button></div>
     </form>
+  </dialog>
+  <dialog id="restoreDialog" class="app-dialog small-dialog">
+    <form id="restoreForm" method="dialog">
+      <div class="dialog-header"><div><p class="eyebrow">BACKUP RESTORE</p><h2>Import your workspace</h2></div><button type="button" class="close-btn" data-close="restoreDialog">×</button></div>
+      <p id="restoreSummary" class="muted-text"></p>
+      <label class="restore-choice"><input type="radio" name="restoreMode" value="merge" checked><span><strong>Merge into this device</strong><small>Keep current records. Add only prospects that do not match existing entries. Current records are never overwritten.</small></span></label>
+      <label class="restore-choice"><input type="radio" name="restoreMode" value="replace"><span><strong>Replace this device's workspace</strong><small>Replace current prospects with the selected backup. A separate safety backup downloads before replacement.</small></span></label>
+      <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="restoreDialog">Cancel</button><button type="submit" class="primary-btn">Continue</button></div>
+    </form>
+  </dialog>
+  <dialog id="csvImportDialog" class="app-dialog">
+    <div class="dialog-header" style="padding:22px 25px 0"><div><p class="eyebrow">CSV IMPORT</p><h2>Review businesses before importing</h2></div><button type="button" class="close-btn" data-close="csvImportDialog">×</button></div>
+    <div style="padding:0 25px 25px"><p id="csvImportSummary" class="muted-text"></p><div id="csvImportPreview"></div><div class="dialog-actions"><button type="button" class="secondary-btn" data-close="csvImportDialog">Cancel</button><button type="button" class="primary-btn" id="csvImportConfirm">Import non-duplicates</button></div></div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="./data.js"></script>
