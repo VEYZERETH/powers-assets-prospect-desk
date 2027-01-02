@@ -399,7 +399,7 @@
       if (!place) return;
       window.dispatchEvent(new CustomEvent("pa-cloud-capture-prospect", { detail: {
         id: "PA-PLACE-" + Date.now().toString(36),
-        company: place.name, country: "Nigeria", city: $("paPlaceLocation").value.trim(),
+        company: place.name, country: /dubai|abu dhabi|sharjah|uae|united arab emirates/i.test($("paPlaceLocation").value) ? "UAE" : "Nigeria", city: $("paPlaceLocation").value.trim(),
         sector: place.category || "Other", priority: "Medium", status: "New",
         qualification: "Potential opportunity", website: "", companyLinkedIn: "",
         signal: "Discovered through Google Places. Verify the company's real property need before outreach.",
