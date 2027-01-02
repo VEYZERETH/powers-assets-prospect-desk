@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   try {
     const workspaceId = request.nextUrl.searchParams.get("workspace_id") || "";
     const messageId = request.nextUrl.searchParams.get("message_id") || "";
-    const auth = await requireWorkspace(request, workspaceId);
+    const auth = await requireWorkspace(request, workspaceId, ["owner", "admin", "agent"]);
     const { token } = await getGmailAccessToken(auth.admin, workspaceId);
     if (messageId) {
       if (!/^[a-zA-Z0-9_-]{1,200}$/.test(messageId)) return json(request, { error: "Invalid message id." }, 400);
