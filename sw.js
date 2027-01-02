@@ -1,4 +1,4 @@
-const CACHE_NAME = 'powers-assets-prospect-desk-v1.1';
+const CACHE_NAME = 'powers-assets-prospect-desk-v1.2';
 const APP_SHELL = [
   './', './index.html', './styles.css', './data.js', './app.js', './manifest.webmanifest', './icon.svg'
 ];
