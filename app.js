@@ -49,6 +49,7 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({version:1, updatedAt:nowISO(), prospects}));
       updateNavCounts();
+      if (window.PACloud && typeof window.PACloud.scheduleSync === "function") window.PACloud.scheduleSync(prospects);
     } catch (error) {
       console.error(error);
       toast('Could not save. Export a backup and check device storage.');
@@ -576,6 +577,36 @@
   }
   function init() {
     populateStatusFilter(); load(); bind(); render();
+    window.addEventListener("pa-cloud-apply-remote", event => {
+      const records = event.detail && event.detail.prospects;
+      if (!Array.isArray(records)) return;
+      prospects = records;
+      updateNavCounts();
+      render();
+    });
+    window.addEventListener("pa-cloud-capture-prospect", event => {
+      const record = event.detail;
+      if (!record || !record.company) return;
+      const duplicate = prospects.find(p => (record.placeId && p.placeId === record.placeId) ||
+        (String(p.company || "").trim().toLowerCase() === String(record.company).trim().toLowerCase() &&
+         String(p.country || "").trim().toLowerCase() === String(record.country || "").trim().toLowerCase() &&
+         String(p.city || "").trim().toLowerCase() === String(record.city || "").trim().toLowerCase()));
+      if (duplicate) {
+        toast(record.company + " is already in your prospect list.");
+        openLead(duplicate.id);
+        return;
+      }
+      record.id = record.id || "PA-PLACE-" + Date.now().toString(36);
+      record.createdAt = record.createdAt || nowISO();
+      record.updatedAt = record.updatedAt || nowISO();
+      record.contacts = Array.isArray(record.contacts) ? record.contacts : [];
+      record.activities = Array.isArray(record.activities) ? record.activities : [];
+      prospects.unshift(record);
+      save();
+      render();
+      showView("pipeline");
+      toast(record.company + " added to prospects.");
+    });
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('Service worker not registered',err));
     if (location.protocol==='file:') toast('For offline installation, publish this folder to GitHub Pages first.');
   }
