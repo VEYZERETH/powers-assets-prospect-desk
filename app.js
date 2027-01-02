@@ -196,7 +196,7 @@
       <div class="watch-row">
         <label class="watch-check"><input type="checkbox" data-watch-email="${esc(lead.id)}" data-watch-index="${index}" ${contact.watchEmail && !lead.doNotContact?'checked':''} ${lead.doNotContact?'disabled':''}><span></span></label>
         <div class="watch-row-main"><strong>${esc(contact.name||'Company contact')}</strong><small>${esc(lead.company)} · ${esc(contact.role||'Role not recorded')}</small><span class="watch-recipient">Sent to: ${esc(contact.email||'No outbound email saved')}</span>${lead.doNotContact?'<span class="watch-optout">Do not contact is enabled — this sender is excluded.</span>':''}
-          <label class="watch-address-label">Reply sender address to watch<input type="email" data-watch-address="${esc(lead.id)}" data-watch-index="${index}" value="${esc(address)}" placeholder="reply-sender@company.com"></label>
+          <label class="watch-address-label">Reply sender address to watch<input type="email" data-watch-address="${esc(lead.id)}" data-watch-index="${index}" value="${esc(address)}" placeholder="reply-sender@company.com" ${lead.doNotContact?'disabled':''}></label>
         </div>
       </div>`).join('') || '<div class="empty-state">No contact email addresses are saved yet. Add a verified email address to a prospect contact first.</div>';
   }
