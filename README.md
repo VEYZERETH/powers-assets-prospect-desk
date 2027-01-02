@@ -79,3 +79,16 @@ You can add, edit, search, filter and update prospects inside the app. Export a 
 - `sw.js` — offline cache.
 - `icon.svg` — app icon.
 - `CONTACT-PACK.md` — researched contact routes and message drafts.
+
+
+## Release 1.2 — data safety and import workflow
+
+- **CSV import with preview:** accepts this app's CSV export format and common company/contact columns. Rows without a company name are ignored. Exact IDs or matching company + country + city records are skipped; rows are previewed before saving.
+- **Safer JSON restore:** choose Merge or Replace. Merge never overwrites an existing prospect. Replace downloads a separate safety backup before changing the workspace.
+- **Do not contact:** mark a company as opted out. The app disables outbound email, phone, LinkedIn and message-copy actions for that prospect, removes its contacts from the Email Watch sender list, and exports the flag in CSV.
+- **Response filter:** separate automatic acknowledgements, human replies, bounced messages, unclassified replies and prospects with no response classification.
+- **Automated repository checks:** GitHub Actions validates JavaScript syntax and runs a lightweight app/asset/data smoke check.
+
+### Still intentionally not connected
+
+This remains a local-first static PWA. It does not automatically sync records between devices or users, read Gmail messages, send emails or messages, scrape Google Maps, or fetch business records automatically. Gmail alerts use sender filters and labels configured in Gmail. Cloud sync, direct Gmail API access, paid Google Places data and team permissions require a secure backend, OAuth/consent, data controls and (for some providers) billing. No API keys or passwords belong in this public repository.
