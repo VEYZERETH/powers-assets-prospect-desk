@@ -1,6 +1,6 @@
-const CACHE_NAME = 'powers-assets-prospect-desk-v1.2';
+const CACHE_NAME = 'powers-assets-prospect-desk-v1.3';
 const APP_SHELL = [
-  './', './index.html', './styles.css', './data.js', './app.js', './manifest.webmanifest', './icon.svg'
+  './', './index.html', './styles.css', './data.js', './app.js', './cloud-sync.js', './manifest.webmanifest', './icon.svg'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
