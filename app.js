@@ -6,6 +6,8 @@
     'Meeting Booked','Requirement Confirmed','Terms Agreed','Sourcing','Introduction Made','Closed Won','Closed Lost','Not a Fit'
   ];
   let prospects = [];
+  let pendingBackupRestore = null;
+  let pendingCsvRows = [];
   let currentView = 'dashboard';
   let activeLeadId = null;
   let activeContactIndex = 0;
@@ -130,9 +132,11 @@
     const country = $('countryFilter')?.value || '';
     const status = $('statusFilter')?.value || '';
     const priority = $('priorityFilter')?.value || '';
+    const response = $('responseFilter')?.value || '';
     return sortedProspects(prospects).filter(p => {
       const haystack = [p.company,p.country,p.city,p.sector,p.summary,p.primaryName,p.firstLine,...(p.contacts||[]).flatMap(c=>[c.name,c.role,c.email,c.watchAddress])].join(' ').toLowerCase();
-      return (!query || haystack.includes(query)) && (!country || p.country === country) && (!status || p.status === status) && (!priority || p.priority === priority);
+      const responseMatch = !response || (response === '__none' ? !p.responseType : p.responseType === response);
+      return (!query || haystack.includes(query)) && (!country || p.country === country) && (!status || p.status === status) && (!priority || p.priority === priority) && responseMatch;
     });
   }
   function updateBulkToolbar(visibleList=getFilteredProspects()) {
@@ -152,7 +156,7 @@
       <article class="prospect-card" data-open="${esc(p.id)}">
         <div class="prospect-card-select"><label><input type="checkbox" data-prospect-select="${esc(p.id)}" ${selectedProspectIds.has(p.id)?'checked':''}><span>Select</span></label></div>
         <div class="prospect-top"><div class="company-mark">${esc(initials(p.company))}</div><div class="prospect-title"><h3>${esc(p.company)}</h3><p>${esc(p.city || p.country)} · ${esc(p.sector)}</p></div><span class="card-chevron">›</span></div>
-        <div class="prospect-meta"><span class="tag ${statusClass(p.status)}">${esc(p.status)}</span><span class="tag ${priorityClass(p.priority)}">${esc(p.priority)} priority</span><span class="tag">${esc(p.qualification || 'Unqualified')}</span>${p.responseType?`<span class="tag response-tag">${esc(p.responseType)}</span>`:''}</div>
+        <div class="prospect-meta"><span class="tag ${statusClass(p.status)}">${esc(p.status)}</span><span class="tag ${priorityClass(p.priority)}">${esc(p.priority)} priority</span><span class="tag">${esc(p.qualification || 'Unqualified')}</span>${p.responseType?`<span class="tag response-tag">${esc(p.responseType)}</span>`:''}${p.doNotContact?'<span class="tag dnc-tag">Do not contact</span>':''}</div>
         <div class="prospect-signal">${esc(p.summary || p.signal || 'No research summary added yet.')}</div>
         <div class="prospect-foot"><span>${esc(p.contacts?.[0]?.name || 'Contact not identified')}</span><span>${p.nextFollowUp ? `Next: ${dateLabel(p.nextFollowUp)}` : 'No follow-up date'}</span></div>
       </article>`).join('') || '<div class="panel empty-state">No prospects match these filters.</div>';
@@ -170,7 +174,7 @@
     return rows;
   }
   function getWatchedContacts() {
-    return getContactRows().filter(row=>row.contact.watchEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(row.contact.watchAddress || row.contact.email || '').trim()));
+    return getContactRows().filter(row=>!row.lead.doNotContact && row.contact.watchEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(row.contact.watchAddress || row.contact.email || '').trim()));
   }
   function getMutableContact(lead,index) {
     if(!Array.isArray(lead.contacts)) lead.contacts=[];
@@ -189,8 +193,8 @@
     $('openGmailSearch').disabled = watched.length===0;
     $('emailWatchList').innerHTML = rows.map(({lead,contact,index,address})=>`
       <div class="watch-row">
-        <label class="watch-check"><input type="checkbox" data-watch-email="${esc(lead.id)}" data-watch-index="${index}" ${contact.watchEmail?'checked':''}><span></span></label>
-        <div class="watch-row-main"><strong>${esc(contact.name||'Company contact')}</strong><small>${esc(lead.company)} · ${esc(contact.role||'Role not recorded')}</small><span class="watch-recipient">Sent to: ${esc(contact.email||'No outbound email saved')}</span>
+        <label class="watch-check"><input type="checkbox" data-watch-email="${esc(lead.id)}" data-watch-index="${index}" ${contact.watchEmail && !lead.doNotContact?'checked':''} ${lead.doNotContact?'disabled':''}><span></span></label>
+        <div class="watch-row-main"><strong>${esc(contact.name||'Company contact')}</strong><small>${esc(lead.company)} · ${esc(contact.role||'Role not recorded')}</small><span class="watch-recipient">Sent to: ${esc(contact.email||'No outbound email saved')}</span>${lead.doNotContact?'<span class="watch-optout">Do not contact is enabled — this sender is excluded.</span>':''}
           <label class="watch-address-label">Reply sender address to watch<input type="email" data-watch-address="${esc(lead.id)}" data-watch-index="${index}" value="${esc(address)}" placeholder="reply-sender@company.com"></label>
         </div>
       </div>`).join('') || '<div class="empty-state">No contact email addresses are saved yet. Add a verified email address to a prospect contact first.</div>';
@@ -219,20 +223,21 @@
   function detailHTML(lead) {
     const contacts = lead.contacts?.length ? lead.contacts : [{name:'Company contact',role:'Use company channel',email:lead.email||'',phone:lead.phone||'',linkedin:lead.linkedin||'',message:lead.message||''}];
     const contact = getContact(lead,activeContactIndex);
-    const email = emailUrl(lead,contact);
+    const email = lead.doNotContact ? '' : emailUrl(lead,contact);
     const sources = (lead.sources||[]).map(url=>`<a class="muted-link" target="_blank" rel="noopener" href="${esc(safeUrl(url))}">${esc(url)}</a>`).join('<br>');
     const contactCards = contacts.map((c,i)=>{
-      const e=emailUrl(lead,c); const links=[];
-      if(e) links.push(`<a class="action-btn primary" href="${esc(e)}">✉ Open email draft</a>`);
-      if(c.linkedin) links.push(`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(c.linkedin))}">in LinkedIn profile</a>`);
-      if(c.phone) links.push(`<a class="action-btn" href="tel:${esc(c.phone.replace(/[^+\d]/g,''))}">☎ Call</a>`);
-      if(!e && !c.linkedin && lead.companyLinkedIn) links.push(`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.companyLinkedIn))}">Company LinkedIn</a>`);
-      return `<div class="contact-card"><strong>${esc(c.name || 'Company contact')}</strong><small>${esc(c.role || 'Role not recorded')}</small>${c.email?`<div class="detail-value">${esc(c.email)} <button class="text-btn" data-copy="${esc(c.email)}">Copy</button></div>`:'<div class="detail-value">No direct public email verified</div>'}${c.phone?`<div class="detail-value">${esc(c.phone)}</div>`:''}<div class="contact-links">${links.join('')||'<span class="tag">Use company contact route</span>'}<button class="action-btn" data-contact-index="${i}">View message</button><button class="action-btn" data-edit-contact="${i}">Edit contact</button></div></div>`;
+      const e=lead.doNotContact?'':emailUrl(lead,c); const links=[];
+      if(!lead.doNotContact && e) links.push(`<a class="action-btn primary" href="${esc(e)}">✉ Open email draft</a>`);
+      if(!lead.doNotContact && c.linkedin) links.push(`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(c.linkedin))}">in LinkedIn profile</a>`);
+      if(!lead.doNotContact && c.phone) links.push(`<a class="action-btn" href="tel:${esc(c.phone.replace(/[^+\d]/g,''))}">☎ Call</a>`);
+      if(!lead.doNotContact && !e && !c.linkedin && lead.companyLinkedIn) links.push(`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.companyLinkedIn))}">Company LinkedIn</a>`);
+      return `<div class="contact-card"><strong>${esc(c.name || 'Company contact')}</strong><small>${esc(c.role || 'Role not recorded')}</small>${c.email?`<div class="detail-value">${esc(c.email)} ${!lead.doNotContact?`<button class="text-btn" data-copy="${esc(c.email)}">Copy</button>`:''}</div>`:'<div class="detail-value">No direct public email verified</div>'}${c.phone?`<div class="detail-value">${esc(c.phone)}</div>`:''}<div class="contact-links">${links.join('')||'<span class="tag">Use company contact route</span>'}${!lead.doNotContact?`<button class="action-btn" data-contact-index="${i}">View message</button>`:''}<button class="action-btn" data-edit-contact="${i}">Edit contact</button></div></div>`;
     }).join('');
     const history = (lead.activities||[]).slice().reverse().map(a=>`<div class="history-item"><strong>${esc(a.type)}</strong><small>${dateLabel((a.date||'').slice(0,10))}${a.date?` · ${esc(new Date(a.date).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}`:''}</small><p>${esc(a.note||'')}</p></div>`).join('') || '<div class="empty-state">No activity recorded yet.</div>';
     return `<div class="detail-header"><button class="close-btn detail-close" data-close="detailDialog">×</button><p class="eyebrow">${esc(lead.country)} · ${esc(lead.sector)}</p><h2>${esc(lead.company)}</h2><p>${esc(lead.city||'Location not specified')} · ${esc(lead.qualification||'Qualification not set')}</p></div>
       <div class="detail-body">
-        <div class="detail-actions"><button class="action-btn primary" data-edit="${esc(lead.id)}">✎ Edit record</button><button class="action-btn" data-log="${esc(lead.id)}">＋ Log interaction</button><button class="action-btn" data-copy="${esc(getMessage(lead,contact))}">▣ Copy message</button>${lead.companyLinkedIn?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.companyLinkedIn))}">Company LinkedIn</a>`:''}${lead.website?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.website))}">Website</a>`:''}${lead.contactPage?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.contactPage))}">Contact page / source</a>`:''}</div>
+        <div class="detail-actions"><button class="action-btn primary" data-edit="${esc(lead.id)}">✎ Edit record</button><button class="action-btn" data-log="${esc(lead.id)}">＋ Log interaction</button>${!lead.doNotContact?`<button class="action-btn" data-copy="${esc(getMessage(lead,contact))}">▣ Copy message</button>${lead.companyLinkedIn?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.companyLinkedIn))}">Company LinkedIn</a>`:''}`:''}${lead.website?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.website))}">Website</a>`:''}${lead.contactPage?`<a class="action-btn" target="_blank" rel="noopener" href="${esc(safeUrl(lead.contactPage))}">Contact page / source</a>`:''}</div>
+        ${lead.doNotContact?'<div class="notice dnc-notice"><strong>Do not contact is enabled.</strong> Outbound email, phone, LinkedIn and message-copy actions are disabled for this prospect. You can still retain records and log inbound activity.</div>':''}
         <div class="detail-columns">
           <div>
             <section class="detail-card"><h3>Company relevance</h3><p>${esc(lead.summary||lead.signal||'No company relevance recorded.')}</p><span class="detail-label">Demand signal</span><div class="detail-value">${esc(lead.signal||'Not recorded')}</div><span class="detail-label">Signal date</span><div class="detail-value">${dateLabel(lead.signalDate)}</div><span class="detail-label">Potential property assets</span><div class="detail-value">${esc(lead.assets||'Not recorded')}</div><span class="detail-label">Internal qualification</span><div class="detail-value">${esc(lead.qualification||'Not set')}</div></section>
@@ -242,7 +247,7 @@
           </div>
           <div>
             <section class="detail-card"><h3>Pipeline control</h3><div class="inline-form"><label>Status <select class="status-select" id="detailStatus">${STATUS.map(s=>`<option ${lead.status===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label><label>Priority <select id="detailPriority"><option ${lead.priority==='High'?'selected':''}>High</option><option ${lead.priority==='Medium'?'selected':''}>Medium</option><option ${lead.priority==='Low'?'selected':''}>Low</option></select></label></div><div class="inline-form" style="margin-top:12px"><label>Next follow-up <input type="date" id="detailFollowUp" value="${esc(lead.nextFollowUp||'')}"></label><button class="action-btn" id="saveQuickFields">Save</button></div><span class="detail-label">Last contact</span><div class="detail-value">${dateLabel(lead.lastContact)}</div><span class="detail-label">Latest response classification</span><div class="detail-value">${esc(lead.responseType||'Not classified')}</div></section>
-            <section class="detail-card"><h3>Selected outreach draft</h3><div class="inline-form" style="margin-bottom:10px"><label>Message for <select id="contactPicker">${contacts.map((c,i)=>`<option value="${i}" ${i===activeContactIndex?'selected':''}>${esc(c.name||`Contact ${i+1}`)}</option>`).join('')}</select></label></div><div class="draft-box">${esc(getMessage(lead,contact))}</div><div class="contact-links" style="margin-top:10px">${email?`<a class="action-btn primary" href="${esc(email)}">✉ Open prepared email</a>`:`<button class="action-btn primary" data-copy="${esc(getMessage(lead,contact))}">▣ Copy for LinkedIn</button>`}<button class="action-btn" data-copy="${esc(getMessage(lead,contact))}">Copy draft</button></div></section>
+            ${lead.doNotContact?'<section class="detail-card"><h3>Outreach disabled</h3><p>The saved draft is retained for historical reference only; do not send it while this flag is enabled.</p></section>':`<section class="detail-card"><h3>Selected outreach draft</h3><div class="inline-form" style="margin-bottom:10px"><label>Message for <select id="contactPicker">${contacts.map((c,i)=>`<option value="${i}" ${i===activeContactIndex?'selected':''}>${esc(c.name||`Contact ${i+1}`)}</option>`).join('')}</select></label></div><div class="draft-box">${esc(getMessage(lead,contact))}</div><div class="contact-links" style="margin-top:10px">${email?`<a class="action-btn primary" href="${esc(email)}">✉ Open prepared email</a>`:`<button class="action-btn primary" data-copy="${esc(getMessage(lead,contact))}">▣ Copy for LinkedIn</button>`}<button class="action-btn" data-copy="${esc(getMessage(lead,contact))}">Copy draft</button></div></section>`}
             <section class="detail-card"><h3>Activity history</h3>${history}</section>
             <section class="detail-card"><h3>Internal notes</h3><p>${esc(lead.notes||'No notes yet.')}</p></section>
           </div>
@@ -260,7 +265,7 @@
       $('fWebsite').value=lead.website||''; $('fCompanyLinkedIn').value=lead.companyLinkedIn||''; $('fContact').value=c.name||''; $('fRole').value=c.role||''; $('fLinkedIn').value=c.linkedin||'';
       $('fEmail').value=c.email||''; $('fPhone').value=c.phone||''; $('fContactPage').value=lead.contactPage||''; $('fSignal').value=lead.signal||lead.summary||''; $('fSignalDate').value=lead.signalDate||'';
       $('fAssets').value=lead.assets||''; $('fFirstLine').value=lead.firstLine||''; $('fMessage').value=getMessage(lead,c); $('fFollowUp').value=lead.nextFollowUp||''; $('fLastContact').value=lead.lastContact||'';
-      $('fSources').value=(lead.sources||[]).join('\n'); $('fNotes').value=lead.notes||'';
+      $('fSources').value=(lead.sources||[]).join('\n'); $('fNotes').value=lead.notes||''; $('fDoNotContact').checked=!!lead.doNotContact;
       const req=lead.requirement||{}; $('fReqStatus').value=req.status||'Not discussed'; $('fReqAssetType').value=req.assetType||''; $('fReqLocation').value=req.location||''; $('fReqTransaction').value=req.transaction||'Not specified'; $('fReqSize').value=req.size||''; $('fReqBudget').value=req.budget||''; $('fReqTimeline').value=req.timeline||''; $('fReqSpecs').value=req.specifications||'';
     } else {
       $('fStatus').value='New'; $('fCountry').value='Nigeria'; $('fPriority').value='Medium'; $('fQualification').value='Potential opportunity';
@@ -271,8 +276,9 @@
     event.preventDefault();
     const id=$('leadId').value; const index=prospects.findIndex(p=>p.id===id); const current=index>=0?prospects[index]:null;
     const priorContact=current?.contacts?.[0]||{}; const contact={...priorContact,name:$('fContact').value.trim(),role:$('fRole').value.trim(),linkedin:$('fLinkedIn').value.trim(),email:$('fEmail').value.trim(),emailType:priorContact.emailType||'User-entered — verify before use',phone:$('fPhone').value.trim(),messageSubject:priorContact.messageSubject||`${$('fCompany').value.trim()} — property sourcing enquiry`,message:$('fMessage').value.trim()};
-    const record={...(current||{}),id:id||`PA-${$('fCountry').value==='UAE'?'AE':'NG'}-${Date.now().toString().slice(-6)}`,company:$('fCompany').value.trim(),country:$('fCountry').value,city:$('fCity').value.trim(),sector:$('fSector').value.trim(),priority:$('fPriority').value,status:$('fStatus').value,qualification:$('fQualification').value,website:$('fWebsite').value.trim(),companyLinkedIn:$('fCompanyLinkedIn').value.trim(),contactPage:$('fContactPage').value.trim(),signal:$('fSignal').value.trim(),summary:$('fSignal').value.trim(),signalDate:$('fSignalDate').value,assets:$('fAssets').value.trim(),firstLine:$('fFirstLine').value.trim(),nextFollowUp:$('fFollowUp').value,lastContact:$('fLastContact').value,requirement:{status:$('fReqStatus').value,assetType:$('fReqAssetType').value.trim(),location:$('fReqLocation').value.trim(),transaction:$('fReqTransaction').value,size:$('fReqSize').value.trim(),budget:$('fReqBudget').value.trim(),timeline:$('fReqTimeline').value,specifications:$('fReqSpecs').value.trim()},notes:$('fNotes').value.trim(),sources:$('fSources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),contacts:[contact,...(current?.contacts||[]).slice(1)],activities:current?.activities||[],updatedAt:nowISO()};
+    const record={...(current||{}),id:id||`PA-${$('fCountry').value==='UAE'?'AE':'NG'}-${Date.now().toString().slice(-6)}`,company:$('fCompany').value.trim(),country:$('fCountry').value,city:$('fCity').value.trim(),sector:$('fSector').value.trim(),priority:$('fPriority').value,status:$('fStatus').value,qualification:$('fQualification').value,website:$('fWebsite').value.trim(),companyLinkedIn:$('fCompanyLinkedIn').value.trim(),contactPage:$('fContactPage').value.trim(),signal:$('fSignal').value.trim(),summary:$('fSignal').value.trim(),signalDate:$('fSignalDate').value,assets:$('fAssets').value.trim(),firstLine:$('fFirstLine').value.trim(),nextFollowUp:$('fFollowUp').value,lastContact:$('fLastContact').value,requirement:{status:$('fReqStatus').value,assetType:$('fReqAssetType').value.trim(),location:$('fReqLocation').value.trim(),transaction:$('fReqTransaction').value,size:$('fReqSize').value.trim(),budget:$('fReqBudget').value.trim(),timeline:$('fReqTimeline').value,specifications:$('fReqSpecs').value.trim()},notes:$('fNotes').value.trim(),sources:$('fSources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),contacts:[contact,...(current?.contacts||[]).slice(1)],activities:current?.activities||[],doNotContact:$('fDoNotContact').checked,updatedAt:nowISO()};
     if (!record.contacts[0].name && !record.contacts[0].email && !record.contacts[0].linkedin) record.contacts=[];
+    if(record.doNotContact) record.contacts.forEach(c=>{c.watchEmail=false;});
     if (index>=0) prospects[index]=record; else {record.createdAt=nowISO();prospects.unshift(record);}
     save(); $('leadDialog').close(); render(); toast(current?'Prospect updated.':'Prospect added.');
     if (activeLeadId===id) openLead(id);
@@ -288,7 +294,7 @@
   function saveContactForm(event) {
     event.preventDefault();
     const lead=prospects.find(p=>p.id===$('contactLeadId').value); if(!lead)return;
-    const index=$('contactIndex').value; const oldContact=index===''?{}:(lead.contacts||[])[Number(index)]||{}; const contact={...oldContact,name:$('cName').value.trim(),role:$('cRole').value.trim(),email:$('cEmail').value.trim(),watchAddress:$('cWatchAddress').value.trim(),watchEmail:!!oldContact.watchEmail,emailType:'User-entered — verify before use',phone:$('cPhone').value.trim(),linkedin:$('cLinkedIn').value.trim(),messageSubject:$('cSubject').value.trim(),message:$('cMessage').value.trim()};
+    const index=$('contactIndex').value; const oldContact=index===''?{}:(lead.contacts||[])[Number(index)]||{}; const contact={...oldContact,name:$('cName').value.trim(),role:$('cRole').value.trim(),email:$('cEmail').value.trim(),watchAddress:$('cWatchAddress').value.trim(),watchEmail:!lead.doNotContact&&!!oldContact.watchEmail,emailType:'User-entered — verify before use',phone:$('cPhone').value.trim(),linkedin:$('cLinkedIn').value.trim(),messageSubject:$('cSubject').value.trim(),message:$('cMessage').value.trim()};
     lead.contacts=lead.contacts||[];
     if(index==='') lead.contacts.push(contact); else lead.contacts[Number(index)]=contact;
     lead.updatedAt=nowISO(); save(); $('contactDialog').close(); openLead(lead.id,index===''?lead.contacts.length-1:Number(index)); render(); toast(index===''?'Contact added.':'Contact updated.');
@@ -349,7 +355,9 @@
     const target=event.target;
     if(target.matches('[data-watch-email]')){
       const lead=prospects.find(p=>p.id===target.dataset.watchEmail);
-      if(!lead)return; const contact=getMutableContact(lead,Number(target.dataset.watchIndex));
+      if(!lead)return;
+      if(lead.doNotContact){toast('This prospect is marked Do not contact.');renderEmailWatch();return;}
+      const contact=getMutableContact(lead,Number(target.dataset.watchIndex));
       contact.watchEmail=target.checked;
       if(target.checked && !contact.watchAddress) contact.watchAddress=contact.email||'';
       lead.updatedAt=nowISO(); save(); renderEmailWatch();
@@ -358,7 +366,9 @@
     }
     if(target.matches('[data-watch-address]')){
       const lead=prospects.find(p=>p.id===target.dataset.watchAddress);
-      if(!lead)return; const contact=getMutableContact(lead,Number(target.dataset.watchIndex));
+      if(!lead)return;
+      if(lead.doNotContact){toast('This prospect is marked Do not contact.');renderEmailWatch();return;}
+      const contact=getMutableContact(lead,Number(target.dataset.watchIndex));
       contact.watchAddress=target.value.trim(); lead.updatedAt=nowISO(); save(); renderEmailWatch();
       toast('Reply sender address saved.');
     }
@@ -381,21 +391,133 @@
     download(`powers-assets-backup-${todayISO()}.json`,JSON.stringify(backup,null,2),'application/json'); toast('Backup exported. Keep a second copy somewhere safe.');
   }
   function csvCell(value) { return `"${String(value??'').replace(/"/g,'""')}"`; }
+  function parseCSV(text) {
+    const rows=[];let row=[];let value='';let quoted=false;
+    const source=String(text||'').replace(/^\uFEFF/,'');
+    for(let i=0;i<source.length;i++){
+      const ch=source[i];
+      if(quoted){
+        if(ch==='"'&&source[i+1]==='"'){value+='"';i++;}
+        else if(ch==='"')quoted=false;
+        else value+=ch;
+      }else if(ch==='"'&&value==='')quoted=true;
+      else if(ch===','){row.push(value);value='';}
+      else if(ch==='\n'||ch==='\r'){
+        if(ch==='\r'&&source[i+1]==='\n')i++;
+        row.push(value);value='';
+        if(row.some(cell=>String(cell).trim()))rows.push(row);
+        row=[];
+      }else value+=ch;
+    }
+    row.push(value);if(row.some(cell=>String(cell).trim()))rows.push(row);
+    return rows;
+  }
+  function normaliseCsvHeader(value){return String(value||'').replace(/^\uFEFF/,'').toLowerCase().replace(/[^a-z0-9]/g,'');}
+  function importCSV(file){
+    if(!file)return;
+    const reader=new FileReader();
+    reader.onload=()=>{
+      try{
+        const grid=parseCSV(String(reader.result||''));
+        if(grid.length<2)throw new Error('The CSV file has no data rows.');
+        const headers=grid[0].map(normaliseCsvHeader);
+        const aliases={
+          id:['id'],company:['company','companyname','business','businessname'],country:['country','market'],city:['city','location'],
+          sector:['sector','industry','category'],priority:['priority'],status:['status','pipelinestatus','stage'],
+          qualification:['qualification'],responseType:['responseclassification','responsetype'],contact:['contact','contactname','primarycontact'],
+          role:['role','title','contactrole'],email:['email','publicbusinessemail'],phone:['phone','telephone'],linkedin:['personlinkedin','linkedin','contactlinkedin'],
+          companyLinkedIn:['companylinkedin'],website:['website','companywebsite'],signal:['signal','demandsignal','summary'],
+          signalDate:['signaldate'],assets:['assets','potentialassets','potentialpropertyassets'],firstLine:['firstline','personalisedfirstline'],
+          message:['message','outreachmessage'],nextFollowUp:['nextfollowup','followupdate'],lastContact:['lastcontact'],
+          notes:['notes','internalnotes'],sources:['sources','sourceurls'],doNotContact:['donotcontact','dnc','optout']
+        };
+        const indexes={};Object.entries(aliases).forEach(([key,names])=>indexes[key]=headers.findIndex(h=>names.includes(h)));
+        if(indexes.company<0)throw new Error('A Company or Business column is required.');
+        const read=(cells,key)=>indexes[key]>=0?String(cells[indexes[key]]??'').trim():'';
+        const yes=value=>['yes','true','1','y','do not contact','opt out','optout'].includes(String(value||'').trim().toLowerCase());
+        pendingCsvRows=grid.slice(1).map((cells,index)=>{
+          const company=read(cells,'company');if(!company)return null;
+          const email=read(cells,'email');const doNotContact=yes(read(cells,'doNotContact'));
+          const contact={name:read(cells,'contact'),role:read(cells,'role'),email,phone:read(cells,'phone'),linkedin:read(cells,'linkedin'),messageSubject:company+' — property sourcing enquiry',message:read(cells,'message'),watchEmail:false,watchAddress:''};
+          const id=read(cells,'id');const status=read(cells,'status');const priority=read(cells,'priority');
+          return {
+            id:id||'PA-CSV-'+Date.now().toString(36)+'-'+index,company,country:read(cells,'country')||'Nigeria',city:read(cells,'city'),
+            sector:read(cells,'sector'),priority:['High','Medium','Low'].includes(priority)?priority:'Medium',
+            status:STATUS.includes(status)?status:'New',qualification:read(cells,'qualification')||'Potential opportunity',
+            responseType:read(cells,'responseType'),companyLinkedIn:read(cells,'companyLinkedIn'),website:read(cells,'website'),
+            signal:read(cells,'signal'),summary:read(cells,'signal'),signalDate:read(cells,'signalDate'),assets:read(cells,'assets'),
+            firstLine:read(cells,'firstLine'),nextFollowUp:read(cells,'nextFollowUp'),lastContact:read(cells,'lastContact'),
+            notes:read(cells,'notes'),sources:read(cells,'sources').split(/\s*\|\s*/).filter(Boolean),
+            doNotContact,contacts:(contact.name||contact.role||email||contact.phone||contact.linkedin||contact.message)?[contact]:[],
+            activities:[{date:nowISO(),type:'CSV import',note:'Imported from CSV file.'}],createdAt:nowISO(),updatedAt:nowISO()
+          };
+        }).filter(Boolean);
+        if(!pendingCsvRows.length)throw new Error('No rows with a business/company name were found.');
+        const keyOf=p=>[p.company,p.country,p.city].map(x=>String(x||'').trim().toLowerCase()).join('|');
+        const existingKeys=new Set(prospects.filter(p=>p.company&&p.country&&p.city).map(keyOf));
+        const duplicateCount=pendingCsvRows.filter(p=>prospects.some(old=>old.id===p.id)||(p.company&&p.country&&p.city&&existingKeys.has(keyOf(p)))).length;
+        $('csvImportSummary').textContent=pendingCsvRows.length+' valid rows found · '+duplicateCount+' likely existing matches will be skipped. Review the sample before importing.';
+        $('csvImportPreview').innerHTML='<div class="table-wrap"><table class="import-preview-table"><thead><tr><th>COMPANY</th><th>COUNTRY</th><th>CONTACT / EMAIL</th><th>STATUS</th></tr></thead><tbody>'+pendingCsvRows.slice(0,8).map(p=>'<tr><td>'+esc(p.company)+'</td><td>'+esc(p.country)+'</td><td>'+esc(p.contacts[0]?.name||'—')+'<br><small>'+esc(p.contacts[0]?.email||'No email')+'</small></td><td>'+esc(p.status)+'</td></tr>').join('')+'</tbody></table></div>'+(pendingCsvRows.length>8?'<p class="small-note">Showing 8 of '+pendingCsvRows.length+' rows.</p>':'');
+        $('csvImportDialog').showModal();
+      }catch(error){toast('CSV import failed: '+error.message);}
+      finally{$('csvImportFile').value='';}
+    };
+    reader.onerror=()=>toast('Could not read the CSV file.');
+    reader.readAsText(file);
+  }
+  function applyCsvImport(){
+    if(!pendingCsvRows.length)return;
+    const knownIds=new Set(prospects.map(p=>p.id));
+    const keyOf=p=>[p.company,p.country,p.city].map(x=>String(x||'').trim().toLowerCase()).join('|');
+    const knownKeys=new Set(prospects.filter(p=>p.company&&p.country&&p.city).map(keyOf));
+    let added=0,skipped=0;
+    pendingCsvRows.forEach(p=>{
+      const key=keyOf(p);
+      if(knownIds.has(p.id)||(p.company&&p.country&&p.city&&knownKeys.has(key))){skipped++;return;}
+      prospects.push(p);knownIds.add(p.id);if(p.company&&p.country&&p.city)knownKeys.add(key);added++;
+    });
+    pendingCsvRows=[];save();render();$('csvImportDialog').close();
+    toast('CSV import complete: '+added+' added, '+skipped+' possible duplicates skipped.');
+  }
   function exportCSV(list=prospects,name=`powers-assets-prospects-${todayISO()}.csv`) {
-    const headers=['ID','Company','Country','City','Sector','Priority','Status','Qualification','Response Classification','Contact','Role','Email','Phone','Person LinkedIn','Company LinkedIn','Website','Signal','Signal Date','Assets','First Line','Message','Next Follow-up','Last Contact','Notes','Sources'];
-    const rows=list.map(p=>{const c=getContact(p,0);return [p.id,p.company,p.country,p.city,p.sector,p.priority,p.status,p.qualification,p.responseType||'',c.name,c.role,c.email,c.phone,c.linkedin,p.companyLinkedIn,p.website,p.signal,p.signalDate,p.assets,p.firstLine,getMessage(p,c),p.nextFollowUp,p.lastContact,p.notes,(p.sources||[]).join(' | ')];});
+    const headers=['ID','Company','Country','City','Sector','Priority','Status','Qualification','Response Classification','Contact','Role','Email','Phone','Person LinkedIn','Company LinkedIn','Website','Signal','Signal Date','Assets','First Line','Message','Next Follow-up','Last Contact','Notes','Sources','Do Not Contact'];
+    const rows=list.map(p=>{const c=getContact(p,0);return [p.id,p.company,p.country,p.city,p.sector,p.priority,p.status,p.qualification,p.responseType||'',c.name,c.role,c.email,c.phone,c.linkedin,p.companyLinkedIn,p.website,p.signal,p.signalDate,p.assets,p.firstLine,getMessage(p,c),p.nextFollowUp,p.lastContact,p.notes,(p.sources||[]).join(' | '),p.doNotContact?'Yes':'No'];});
     download(name,[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8'); toast('CSV exported.');
   }
   function importBackup(file) {
     if(!file)return;
     const reader=new FileReader(); reader.onload=()=>{
       try{
-        const parsed=JSON.parse(reader.result); const list=Array.isArray(parsed)?parsed:parsed.prospects;
-        if(!Array.isArray(list)) throw new Error('The file does not contain a prospect list.');
-        if(!confirm(`Import ${list.length} prospects? This will replace the current workspace on this device. Export your current backup first if you need it.`)) return;
-        prospects=list.map(p=>({...p,contacts:Array.isArray(p.contacts)?p.contacts:[],activities:Array.isArray(p.activities)?p.activities:[]})); save(); render(); toast(`${prospects.length} prospects imported.`);
-      }catch(err){alert(`Could not import backup: ${err.message}`);} finally {$('importFile').value='';}
-    }; reader.readAsText(file);
+        const parsed=JSON.parse(reader.result);const list=Array.isArray(parsed)?parsed:parsed.prospects;
+        if(!Array.isArray(list))throw new Error('The file does not contain a prospect list.');
+        if(list.some(p=>!p||typeof p!=='object'||!p.company))throw new Error('One or more records are invalid or missing a company name.');
+        pendingBackupRestore=list.map((p,i)=>({...p,id:p.id||'PA-RESTORE-'+Date.now().toString(36)+'-'+i,contacts:Array.isArray(p.contacts)?p.contacts:[],activities:Array.isArray(p.activities)?p.activities:[]}));
+        $('restoreSummary').textContent='Backup contains '+pendingBackupRestore.length+' prospects. Merge keeps the records on this device and adds non-matching entries. Replace first downloads a safety backup.';
+        $('restoreDialog').showModal();
+      }catch(err){toast('Could not import backup: '+err.message);}finally{$('importFile').value='';}
+    };reader.onerror=()=>toast('Could not read the backup file.');reader.readAsText(file);
+  }
+  function applyBackupRestore(event){
+    event.preventDefault();if(!pendingBackupRestore)return;
+    const mode=new FormData(event.currentTarget).get('restoreMode')||'merge';const incoming=pendingBackupRestore;
+    if(mode==='replace'){
+      const safety={app:'Powers Assets Prospect Desk',version:1,exportedAt:nowISO(),prospects};
+      download('powers-assets-safety-before-restore-'+todayISO()+'.json',JSON.stringify(safety,null,2),'application/json');
+      prospects=incoming.map(p=>({...p,contacts:Array.isArray(p.contacts)?p.contacts:[],activities:Array.isArray(p.activities)?p.activities:[]}));
+    }else{
+      const ids=new Set(prospects.map(p=>p.id));
+      const keys=new Set(prospects.filter(p=>p.company&&p.country&&p.city).map(p=>[p.company,p.country,p.city].map(x=>String(x||'').trim().toLowerCase()).join('|')));
+      let added=0,skipped=0;
+      incoming.forEach(p=>{
+        const key=[p.company,p.country,p.city].map(x=>String(x||'').trim().toLowerCase()).join('|');
+        if(ids.has(p.id)||(p.company&&p.country&&p.city&&keys.has(key))){skipped++;return;}
+        prospects.push({...p,contacts:Array.isArray(p.contacts)?p.contacts:[],activities:Array.isArray(p.activities)?p.activities:[]});
+        ids.add(p.id);if(p.company&&p.country&&p.city)keys.add(key);added++;
+      });
+      toast('Backup merged: '+added+' added, '+skipped+' existing matches skipped.');
+    }
+    pendingBackupRestore=null;save();render();$('restoreDialog').close();
+    toast(mode==='replace'?'Backup restored. A safety copy was downloaded.':'Backup import completed.');
   }
   function exportFollowups() {
     const list=prospects.filter(p=>!activeStatuses.has(p.status)).sort((a,b)=>(a.nextFollowUp||'9999').localeCompare(b.nextFollowUp||'9999'));
@@ -442,9 +564,13 @@
     $('exportBtn').addEventListener('click',exportBackup);
     $('importBtn').addEventListener('click',()=>$('importFile').click());
     $('importFile').addEventListener('change',e=>importBackup(e.target.files?.[0]));
+    $('csvImportBtn').addEventListener('click',()=>$('csvImportFile').click());
+    $('csvImportFile').addEventListener('change',e=>importCSV(e.target.files?.[0]));
+    $('csvImportConfirm').addEventListener('click',applyCsvImport);
+    $('restoreForm').addEventListener('submit',applyBackupRestore);
     $('csvBtn').addEventListener('click',()=>exportCSV());
     $('exportFollowups').addEventListener('click',exportFollowups);
-    ['searchInput','countryFilter','statusFilter','priorityFilter'].forEach(id=>$(id).addEventListener(id==='searchInput'?'input':'change',renderPipeline));
+    ['searchInput','countryFilter','statusFilter','priorityFilter','responseFilter'].forEach(id=>$(id).addEventListener(id==='searchInput'?'input':'change',renderPipeline));
     document.querySelectorAll('[data-close]').forEach(el=>el.addEventListener('click',()=>$(el.dataset.close).close()));
   }
   function init() {
