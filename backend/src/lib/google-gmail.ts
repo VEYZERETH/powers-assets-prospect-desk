@@ -82,9 +82,11 @@ export function headerValue(payload: Record<string, unknown>, name: string): str
 }
 
 export async function gmailFetch(token: string, path: string, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set("Authorization", "Bearer " + token);
   return fetch("https://gmail.googleapis.com/gmail/v1/users/me/" + path, {
     ...init,
-    headers: { ...(init?.headers || {}), Authorization: "Bearer " + token },
+    headers,
     cache: "no-store",
   });
 }
