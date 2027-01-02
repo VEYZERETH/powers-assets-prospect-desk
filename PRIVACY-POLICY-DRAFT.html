@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Powers Assets Prospect Desk — Privacy Policy (Draft)</title>
+<style>
+body{font:16px/1.7 system-ui,sans-serif;color:#182b3e;background:#f5f7f9;margin:0;padding:28px}
+main{max-width:820px;margin:0 auto;background:#fff;border:1px solid #e2e8ee;border-radius:16px;padding:32px}
+h1,h2{color:#142b42;line-height:1.2}.notice{background:#fff4dc;border:1px solid #efd9a7;padding:14px;border-radius:10px;color:#765a21}
+small{color:#78899a}
+</style>
+</head>
+<body><main>
+<p><strong>POWERS ASSETS · PROSPECT DESK</strong></p>
+<h1>Privacy Policy</h1>
+<p><small>Draft for review — do not submit this draft to Google or treat it as final until the contact details and business information are completed.</small></p>
+<div class="notice"><strong>Publication checklist:</strong> Replace the privacy contact placeholder, add the operator's registered business details where applicable, review the terms against the final deployment and publish a public contact channel before enabling Google OAuth for users.</div>
+<p><strong>Effective date:</strong> [Add publication date]</p>
+<h2>Who operates the service</h2>
+<p>Powers Assets operates the Prospect Desk application. Privacy enquiries: <strong>[Add a monitored privacy contact email and business address]</strong>.</p>
+<h2>Information the service handles</h2>
+<ul>
+<li>Account information supplied during registration, such as email address and profile name.</li>
+<li>Prospect and business-development records that a workspace member adds, including contact details, notes, sources and outreach activity.</li>
+<li>Workspace memberships, roles, invitations, authentication and security events.</li>
+<li>Integration status and limited usage metadata used to enforce workspace quotas and troubleshoot service operation.</li>
+</ul>
+<h2>Cloud records and workspace access</h2>
+<p>When cloud sync is enabled, prospect records are stored in the workspace database hosted by Supabase. Workspace members can access records in workspaces where they have been granted membership. Owner, admin and agent roles can create or update prospect records; partner and viewer roles are read-only. Database Row Level Security policies enforce workspace boundaries.</p>
+<h2>Gmail integration</h2>
+<p>When a workspace owner or admin connects Gmail, Google OAuth is used to authorise inbox reading and sending. The application requests Gmail read-only access and send access. Inbox messages are retrieved on demand when an authorised member opens the inbox or selects a message. The application does not copy full mailbox contents into the prospect database. When a member presses the send button, the message is sent through the connected Gmail account to the single recipient shown in the form. The application does not run bulk campaigns or send messages without a user action.</p>
+<p>Google refresh tokens are stored on the server encrypted with AES-256-GCM. Workspace owners/admins can disconnect the mailbox. Disconnecting attempts to revoke the refresh token with Google and removes the encrypted token from the application's active connection.</p>
+<h2>Google Places integration</h2>
+<p>When enabled, business searches are sent from the server to Google Places API (New). Search results are displayed for review. A user must choose a result before it is added to the prospect list. Search usage is limited by a workspace quota. Google Maps Platform terms and privacy practices apply to Google-provided content.</p>
+<h2>Service providers</h2>
+<p>The application uses Supabase for authentication and database services, Vercel for backend hosting, and Google for Gmail and Places integrations when activated. Each provider handles information according to its own terms and privacy documentation.</p>
+<h2>Retention, export and deletion</h2>
+<p>Workspace prospect records remain until a workspace owner removes them or the workspace/account is deleted under the service's retention process. Users can export local prospect data from the application. Gmail message content is fetched for display and is not persisted as a prospect record by this service. Security and integration event metadata may be retained for operational and abuse-prevention purposes.</p>
+<h2>Security</h2>
+<p>The application uses authenticated sessions, workspace roles, database access policies, encrypted server-side Google refresh tokens and usage quotas. No online service can guarantee absolute security. Users should not store passwords, government identity documents or unrelated sensitive personal information in prospect notes.</p>
+<h2>Your choices</h2>
+<p>You may decline optional Gmail and Places integrations. You may disconnect Gmail. Workspace members can ask their workspace owner/admin about access changes or record removal. Privacy enquiries should be sent to the monitored contact address listed above.</p>
+<h2>Changes</h2>
+<p>This policy must be updated when service features, providers, data use, retention or contact details change. The published policy should identify the current operator and effective date.</p>
+</main></body></html>
