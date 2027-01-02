@@ -30,6 +30,7 @@
         <button class="nav-item" data-view="pipeline"><span>▤</span> Prospect pipeline <b id="navLeadCount">0</b></button>
         <button class="nav-item" data-view="followups"><span>◷</span> Follow-ups <b id="navDueCount">0</b></button>
         <button class="nav-item" data-view="emailwatch"><span>✉</span> Email watch <b id="navWatchCount">0</b></button>
+        <button class="nav-item" data-view="integrations"><span>☁</span> Cloud &amp; integrations</button>
         <button class="nav-item" data-view="playbook"><span>◇</span> Playbook</button>
         <div class="nav-divider"></div>
         <div class="nav-label">DATA</div>
@@ -97,6 +98,66 @@
           <section class="panel email-setup"><h2>Important limitations</h2><p>Gmail will notify you about new messages matching the sender addresses in the filter. This page does not display email contents inside the Prospect Desk and does not automatically classify replies. You record the reply type in the prospect's activity history. Direct inbox reading and in-app synchronisation would require a separate Google OAuth integration and a secure backend; it is not part of this free local-first release.</p></section>
         </section>
 
+        <section id="view-integrations" class="view">
+          <div class="page-heading compact-heading">
+            <div><p class="eyebrow">CONNECTED WORKSPACE</p><h1>Cloud &amp; integrations</h1><p class="subheading">Connect a private backend, share a workspace across devices, and activate external services when their credentials are ready.</p></div>
+          </div>
+          <section class="panel integration-panel">
+            <div class="panel-heading"><div><h2>Backend connection</h2><p>These values connect the PWA to your Vercel API and Supabase project.</p></div><span class="integration-chip">PUBLIC CLIENT SETTINGS</span></div>
+            <div class="form-grid integration-form-grid">
+              <label class="field full"><span>Backend API URL</span><input id="paApiBase" type="url" placeholder="https://your-backend.vercel.app"></label>
+              <label class="field full"><span>Supabase Project URL</span><input id="paSupabaseUrl" type="url" placeholder="https://your-project.supabase.co"></label>
+              <label class="field full"><span>Supabase anon / publishable key</span><input id="paSupabaseAnonKey" type="password" autocomplete="off" placeholder="Public anon key — never the service-role key"></label>
+            </div>
+            <div class="integration-actions"><button class="primary-btn" id="paSaveConfig">Save connection</button><span id="paConfigStatus" class="integration-status">Not configured.</span></div>
+            <p id="paBackendStatus" class="integration-status">Backend status has not been checked.</p>
+            <p class="hint-block">The Supabase anon key is intended for browser use. The Supabase service-role key, Google client secret, Places API key and Gmail encryption key belong only in Vercel server environment variables.</p>
+          </section>
+          <div class="integration-columns">
+            <section class="panel integration-panel">
+              <div class="panel-heading"><div><h2>Account &amp; team</h2><p>Create your account or sign in. Workspace members share the same prospects with role-based permissions.</p></div></div>
+              <label class="field"><span>Email address</span><input id="paAuthEmail" type="email" autocomplete="username" placeholder="you@example.com"></label>
+              <label class="field"><span>Password</span><input id="paAuthPassword" type="password" autocomplete="current-password" placeholder="At least 8 characters"></label>
+              <div class="integration-actions"><button class="primary-btn" id="paSignIn">Sign in</button><button class="secondary-btn" id="paSignUp">Create account</button><button class="text-btn" id="paSignOut">Sign out</button></div>
+              <p id="paAccountStatus" class="integration-status">Not signed in.</p>
+              <div class="field-divider"></div>
+              <label class="field"><span>Active workspace</span><select id="paWorkspaceSelect"><option value="">Sign in to load workspaces</option></select></label>
+              <div class="integration-actions"><button class="primary-btn" id="paSyncNow">Sync now</button><span id="paSyncStatus" class="integration-status">Local records stay on this device until you sync.</span></div>
+              <p class="hint-block">The first sync asks before uploading existing local records. Each workspace keeps a separate local cache; switching workspaces does not silently copy one team's prospects into another.</p>
+              <div class="field-divider"></div>
+              <h3>Invite a teammate</h3>
+              <label class="field"><span>Teammate email</span><input id="paInviteEmail" type="email" placeholder="colleague@example.com"></label>
+              <label class="field"><span>Workspace role</span><select id="paInviteRole"><option value="agent">Agent — edit prospects</option><option value="viewer">Viewer — read only</option><option value="partner">Partner — read only</option><option value="admin">Admin — manage workspace</option></select></label>
+              <div class="integration-actions"><button class="secondary-btn" id="paInviteBtn">Invite member</button><span id="paInviteStatus" class="integration-status"></span></div>
+            </section>
+            <section class="panel integration-panel">
+              <div class="panel-heading"><div><h2>Gmail inbox &amp; sending</h2><p>Connect a Google mailbox for on-demand inbox reading and deliberate one-to-one email sending.</p></div><span class="integration-chip">GOOGLE OAUTH</span></div>
+              <p id="paGmailStatus" class="integration-status">Waiting for backend configuration.</p>
+              <div class="integration-actions"><button class="primary-btn" id="paGmailConnect">Connect Gmail</button><button class="secondary-btn" id="paGmailDisconnect" hidden>Disconnect</button><button class="secondary-btn" id="paGmailRefresh" disabled>Read inbox</button></div>
+              <p id="paGmailInboxStatus" class="integration-status"></p>
+              <div id="paGmailMessages" class="integration-message-list"><p class="integration-empty">Inbox messages will appear here after Gmail is connected.</p></div>
+              <div id="paGmailReader" class="gmail-reader" hidden><h3 id="paGmailReaderSubject"></h3><small id="paGmailReaderFrom"></small><pre id="paGmailReaderBody"></pre></div>
+              <div class="field-divider"></div>
+              <h3>Send one email</h3>
+              <label class="field"><span>Recipient</span><input id="paGmailTo" type="email" placeholder="recipient@company.com"></label>
+              <label class="field"><span>Subject</span><input id="paGmailSubject" placeholder="Subject"></label>
+              <label class="field"><span>Message</span><textarea id="paGmailBody" rows="5" placeholder="Write the email you want to send. Nothing sends until you press the button."></textarea></label>
+              <div class="integration-actions"><button class="primary-btn" id="paGmailSend" disabled>Send this email</button><span id="paGmailSendStatus" class="integration-status"></span></div>
+              <p class="hint-block">There is no bulk sender or automatic sending. Gmail access may require Google's OAuth verification for restricted scopes.</p>
+            </section>
+          </div>
+          <section class="panel integration-panel">
+            <div class="panel-heading"><div><h2>Google Maps business discovery</h2><p>Search by business category and area, review the matches, then manually add the businesses worth researching.</p></div><span class="integration-chip">PLACES API (NEW)</span></div>
+            <div class="form-grid integration-form-grid">
+              <label class="field"><span>Business type / search</span><input id="paPlaceQuery" placeholder="Warehouses, hotels, supermarkets, clinics…"></label>
+              <label class="field"><span>Location</span><input id="paPlaceLocation" placeholder="Port Harcourt, Rivers State, Nigeria"></label>
+              <label class="field"><span>Maximum results</span><select id="paPlaceLimit"><option value="5">5 results</option><option value="10" selected>10 results</option><option value="20">20 results</option></select></label>
+            </div>
+            <div class="integration-actions"><button class="primary-btn" id="paPlacesSearch" disabled>Search Google Maps</button><span id="paPlacesStatus" class="integration-status">Places discovery is disabled until a server-side key and daily quota are configured.</span></div>
+            <div id="paPlacesResults" class="places-results"></div>
+            <p class="hint-block">Google Places API usage can be billable. The backend defaults to zero searches per day. Configure a key and a daily cap before enabling it.</p>
+          </section>
+        </section>
         <section id="view-playbook" class="view">
           <div class="page-heading compact-heading"><div><p class="eyebrow">HOW WE OPERATE</p><h1>Prospecting playbook</h1><p class="subheading">A practical process for building Powers Assets relationships without paid tools.</p></div></div>
           <div class="playbook-grid">
@@ -111,7 +172,7 @@
         </section>
       </main>
     </div>
-    <nav class="mobile-nav" aria-label="Main navigation"><button class="active" data-view="dashboard">▦<small>Overview</small></button><button data-view="pipeline">▤<small>Pipeline</small></button><button data-view="followups">◷<small>Follow-ups</small></button><button data-view="emailwatch">✉<small>Email</small></button><button data-view="playbook">◇<small>Playbook</small></button></nav>
+    <nav class="mobile-nav" aria-label="Main navigation"><button class="active" data-view="dashboard">▦<small>Overview</small></button><button data-view="pipeline">▤<small>Pipeline</small></button><button data-view="followups">◷<small>Follow-ups</small></button><button data-view="emailwatch">✉<small>Email</small></button><button data-view="integrations">☁<small>Cloud</small></button><button data-view="playbook">◇<small>Playbook</small></button></nav>
   </div>
 
   <dialog id="leadDialog" class="app-dialog">
@@ -212,5 +273,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="./data.js"></script>
   <script src="./app.js"></script>
+  <script type="module" src="./cloud-sync.js"></script>
 </body>
 </html>
